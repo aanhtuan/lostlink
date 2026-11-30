@@ -40,6 +40,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.12.19'
+          # This job keeps uv-backed services running through the test steps.
+          # Avoid cache post-processing while those processes are still alive.
+          enable-cache: false
       - run: npm ci
       - run: npm run db:start
       - run: python scripts/configure_local.py
