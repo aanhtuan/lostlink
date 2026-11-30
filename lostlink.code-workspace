@@ -1,0 +1,11 @@
+{
+  "folders": [
+    {
+      "name": "LostLink",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "window.title": "LostLink — ${dirty}${activeEditorShort}${separator}${appName}"
+  }
+}

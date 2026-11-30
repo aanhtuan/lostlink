@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "LostLink",
+    "slug": "lostlink",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.lostlink.app"
+    },
+    "android": {
+      "package": "com.lostlink.app",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "LostLink c\u1ea7n ch\u1ecdn \u1ea3nh \u0111\u1ed3 v\u1eadt v\u00e0 b\u1eb1ng ch\u1ee9ng s\u1edf h\u1eefu.",
+          "cameraPermission": "LostLink c\u1ea7n ch\u1ee5p \u1ea3nh \u0111\u1ed3 v\u1eadt.",
+          "microphonePermission": false
+        }
+      ],
+      "./plugins/withLocalNetwork.cjs"
+    ],
+    "scheme": "lostlink"
+  }
+}

@@ -1,0 +1,20 @@
+services:
+  ai:
+    build: ./services/ai
+    env_file: ./services/ai/.env
+    environment:
+      WORKER_ENABLED: "true"
+      API_URL: http://127.0.0.1:8008
+    ports:
+      - "127.0.0.1:8008:8008"
+    volumes:
+      - model-cache:/models
+    restart: unless-stopped
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8008/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  model-cache:

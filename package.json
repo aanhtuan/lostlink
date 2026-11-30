@@ -1,0 +1,25 @@
+{
+  "name": "lostlink",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/mobile"
+  ],
+  "scripts": {
+    "start": "npm run start -w apps/mobile",
+    "web": "npm run web -w apps/mobile",
+    "typecheck": "npm run typecheck -w apps/mobile",
+    "export:web": "npm run export:web -w apps/mobile",
+    "db:start": "supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor",
+    "db:reset": "supabase db reset",
+    "test:db": "uv run --project services/ai python scripts/test_database.py",
+    "test:e2e": "playwright test",
+    "test:ai": "uv run --project services/ai pytest services/ai/tests -q",
+    "check:ai": "uv run --project services/ai ruff check --config services/ai/ruff.toml services/ai supabase/tests scripts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "prettier": "^3.10.1",
+    "supabase": "^2.0.0"
+  }
+}

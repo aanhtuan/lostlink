@@ -1,0 +1,88 @@
+# Chạy LostLink
+
+Yêu cầu: Node 22+, npm, Docker đang chạy, uv. Python 3.12 và các thư viện CPU được uv quản lý. Repository này là một dự án mới, không dùng dữ liệu hay tài khoản của dự án khác.
+
+## Local
+
+Từ thư mục gốc:
+
+```bash
+npm ci
+npm run db:start
+python scripts/configure_local.py
+uv sync --project services/ai --locked
+uv run --project services/ai python scripts/seed_demo.py
+```
+
+Supabase riêng: API `http://127.0.0.1:56321`, PostgreSQL `56322`, hộp thư thử `http://127.0.0.1:56324`. Bốn tài khoản demo và mật khẩu sinh ngẫu nhiên nằm trong `artifacts/local-demo.json` (bị Git bỏ qua, quyền 0600). Không đưa tệp này lên GitHub. Tài khoản demo được xác thực sẵn **chỉ trong local**. Kiểm thử email riêng sử dụng đăng ký và hộp thư local thật.
+
+Vai trò tài khoản chỉ gồm **Người dùng** và **Quản trị viên**. Mỗi người dùng có thể đăng cả tin mất lẫn tin nhặt. Các khóa `owner`/`claimant` trong tệp demo chỉ định nhân vật của kịch bản thử. Chạy lại `scripts/seed_demo.py` giữ nguyên thông tin đăng nhập và chỉ bỏ hậu tố vai trò ở những tên demo cũ khớp chính xác ID, email và tên mặc định; tên đã tùy chỉnh được giữ nguyên.
+
+Theo yêu cầu, script cũng tạo/cập nhật `accound.md` ở gốc dự án, liệt kê email và mật khẩu của bốn tài khoản demo. Tệp chỉ dùng local, có quyền 0600 và nằm trong `.gitignore`; thông tin đăng nhập được lấy từ tệp demo hiện có, không tạo lại mật khẩu.
+
+Terminal dịch vụ:
+
+```bash
+cd services/ai
+WORKER_ENABLED=true uv run uvicorn lostlink_ai.main:app --host 127.0.0.1 --port 8008 --no-access-log
+```
+
+Terminal ứng dụng, từ gốc:
+
+```bash
+npm run web -w apps/mobile -- --port 8081
+```
+
+Mở `http://localhost:8081`. API và worker trong cùng tiến trình dùng chung một mô hình, một luồng suy luận được khóa để tránh nạp trùng. Lần đầu tải trọng số cần mạng và thời gian; tin đăng/tìm từ khóa không chờ AI. Nếu muốn worker riêng, đặt `WORKER_ENABLED=false` cho API và chạy `uv run python -m lostlink_ai.worker`. Hai tiến trình riêng sẽ tăng RAM.
+
+## Điện thoại
+
+```bash
+npm run start -w apps/mobile -- --lan
+```
+
+Đặt URL Supabase/API trong `apps/mobile/.env` thành IP LAN của máy (không dùng localhost trên điện thoại), API lắng nghe `0.0.0.0`. Mở QR bằng Expo Go phù hợp SDK 58. Whitelist chính xác URL callback Expo Go trong Supabase Auth; local cho phép `exp://**`, Cloud dùng callback chính xác. Callback standalone là `lostlink://auth`. Cùng mạng và mở đúng cổng cần thiết. Bản iOS Expo Go chưa phải bản App Store.
+
+Mật khẩu tối thiểu giao diện là 8 ký tự; khi cấu hình Cloud đặt Supabase Auth minimum password length >=8 và bật email confirmation. Local mail server không gửi thư ra bên ngoài.
+
+## APK
+
+```bash
+cd apps/mobile
+npx eas-cli build --platform android --profile preview
+```
+
+Cần tài khoản Expo/project EAS của nhóm. Cách build local khi đã có Android SDK/JDK 21:
+
+```bash
+LOSTLINK_LOCAL_ANDROID=1 npx expo prebuild --platform android --no-install
+cd android
+./gradlew assembleRelease --no-daemon --max-workers=2
+```
+
+Thư mục native được sinh từ cấu hình Expo và không version hóa. `assembleRelease` mặc định dùng khóa debug được sinh cho bản trình diễn; không dùng để phát hành cửa hàng. APK ở `android/app/build/outputs/apk/release/`. Chọn URL API/Supabase phù hợp thiết bị khi build. `10.0.2.2` là máy chủ từ Android emulator; thiết bị thật cần LAN hoặc HTTPS. Không đặt service key vào biến `EXPO_PUBLIC_*`.
+
+## Kiểm tra
+
+```bash
+npm run typecheck
+npm run export:web
+uv run --project services/ai pytest services/ai/tests -q
+RUN_LOSTLINK_INTEGRATION=1 uv run --project services/ai pytest supabase/tests -q
+npx playwright install chromium
+npx playwright test
+```
+
+Integration chỉ chấp nhận URL local LostLink trên cổng 56321, tạo dữ liệu/tài khoản giả mới; không xóa dữ liệu khác. API cần đang chạy. Các artifact test nằm trong `artifacts/` và bị Git bỏ qua. `supabase db reset` xóa dữ liệu local: chỉ dùng khi chủ động muốn reset **LostLink**, không dùng cho dự án khác.
+
+## Quản trị Cloud
+
+Tạo tài khoản bình thường và xác thực email trước. Người vận hành dùng SQL editor với quyền quản trị để thêm UUID đã xác minh:
+
+```sql
+insert into public.admins(user_id) values ('UUID-CUA-QUAN-TRI');
+```
+
+Người dùng không thể tự cấp quyền. Admin chỉ đọc metadata yêu cầu; bằng chứng vẫn chỉ hai bên đọc. Trang Web `/admin` cho phép xử lý báo cáo, ẩn tin, khóa tài khoản, xử lý tranh chấp và xem nhật ký. Admin không thể xác nhận thay hai bên.
+
+Cờ `LOSTLINK_LOCAL_ANDROID=1` chỉ bật HTTP cho APK demo local/emulator. Build endpoint HTTPS không đặt cờ này; mặc định cleartext bị chặn. Ứng dụng ảnh không yêu cầu quyền microphone/overlay.

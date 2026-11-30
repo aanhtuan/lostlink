@@ -1,0 +1,1 @@
+-- No real users or credentials. Optional LOCAL synthetic accounts: scripts/seed_demo.py.

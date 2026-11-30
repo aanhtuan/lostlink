@@ -1,0 +1,18 @@
+{
+  "model": "google/siglip2-base-patch16-224@75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2:pad64-mean-v1",
+  "parameters": 375187970,
+  "device": "cpu",
+  "threads": 2,
+  "load_seconds": 8.334010771999601,
+  "inference_seconds": [
+    0.6250647679989925,
+    0.24643172600008256,
+    0.2559681319999072
+  ],
+  "rss_mib": 1125.94921875,
+  "peak_rss_mib": 1123.58984375,
+  "vector_dimensions": 768,
+  "image_dimensions": 768,
+  "text_dimensions": 768,
+  "notice": "Synthetic smoke benchmark only; no Recall/MRR quality claim."
+}

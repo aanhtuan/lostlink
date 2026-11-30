@@ -1,0 +1,71 @@
+name: LostLink checks
+on:
+  push:
+  pull_request:
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run export:web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lostlink-web
+          path: apps/mobile/dist
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.12.19'
+      - run: uv sync --project services/ai --locked
+      - run: uv run --project services/ai ruff check --config services/ai/ruff.toml services/ai supabase/tests scripts
+      - run: uv run --project services/ai pytest services/ai/tests -q
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.12.19'
+      - run: npm ci
+      - run: npm run db:start
+      - run: python scripts/configure_local.py
+      - run: uv sync --project services/ai --locked
+      - run: uv run --project services/ai python scripts/seed_demo.py
+      - name: Start local API and worker
+        working-directory: services/ai
+        run: WORKER_ENABLED=true uv run uvicorn lostlink_ai.main:app --host 127.0.0.1 --port 8008 --no-access-log > /tmp/lostlink-api.log 2>&1 &
+      - name: Start Web
+        run: npm run web -w apps/mobile -- --port 8081 > /tmp/lostlink-web.log 2>&1 &
+      - name: Wait for services
+        run: |
+          python - <<'PY'
+          import time,urllib.request
+          for url in ['http://127.0.0.1:8008/health','http://localhost:8081']:
+              for attempt in range(60):
+                  try:
+                      urllib.request.urlopen(url,timeout=5)
+                      break
+                  except Exception:
+                      time.sleep(2)
+              else:
+                  raise SystemExit('Service did not become ready')
+          PY
+      - run: RUN_LOSTLINK_INTEGRATION=1 uv run --project services/ai pytest supabase/tests -q
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - if: always()
+        run: npx supabase stop
