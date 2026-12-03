@@ -12,6 +12,7 @@ import {
   type Report,
 } from "../../src/client";
 import { useSession } from "../../src/session";
+import { AccountAccountability } from "../../src/Accountability";
 import { Handover } from "../../src/Handover";
 import { Icon } from "../../src/icons";
 import { colors, radius, space } from "../../src/theme";
@@ -67,6 +68,7 @@ function Content({ id }: { id: string }) {
     Record<string, string>
   >({});
   const [meetingFormOpen, setMeetingFormOpen] = useState(false);
+  const [caseRefresh, setCaseRefresh] = useState(0);
   const requestId = useRef(Crypto.randomUUID());
   const meetingRequestId = useRef(Crypto.randomUUID());
   const a = useAction();
@@ -174,6 +176,7 @@ function Content({ id }: { id: string }) {
   async function change(name: string, args: Record<string, unknown>) {
     await rpc(name, args);
     await load();
+    setCaseRefresh((value) => value + 1);
   }
   if (!claim || !report)
     return (
@@ -512,6 +515,10 @@ function Content({ id }: { id: string }) {
           </Card>
         </>
       )}
+      <AccountAccountability
+        key={`${id}:${claim.status}:${caseRefresh}`}
+        claimId={id}
+      />
       {claim.status === "disputed" && (
         <Card>
           <Text style={styles.text}>

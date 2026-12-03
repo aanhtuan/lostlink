@@ -1,6 +1,11 @@
 import { useCallback, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
+import {
+  CaseRecord,
+  SanctionReview,
+  type Sanction,
+} from "../src/Accountability";
 import { supabase, unwrap, rpc } from "../src/client";
 import {
   Button,
@@ -49,6 +54,7 @@ function Panel() {
     [users, setUsers] = useState<Profile[]>([]),
     [posts, setPosts] = useState<Post[]>([]),
     [audits, setAudits] = useState<Audit[]>([]),
+    [sanctions, setSanctions] = useState<Sanction[]>([]),
     [note, setNote] = useState("");
   const a = useAction();
   async function load() {
@@ -70,6 +76,15 @@ function Panel() {
         await supabase
           .from("reports")
           .select("id,title,hidden")
+          .order("created_at", { ascending: false })
+          .limit(100),
+      ),
+    );
+    setSanctions(
+      unwrap(
+        await supabase
+          .from("account_sanctions")
+          .select("*")
           .order("created_at", { ascending: false })
           .limit(100),
       ),
@@ -134,25 +149,9 @@ function Panel() {
               >
                 Xem tin liên quan →
               </Link>
-              <View style={styles.row}>
+              <View>
                 {x.claim_id ? (
-                  <>
-                    <Button
-                      title="Mở lại yêu cầu"
-                      disabled={a.busy || note.trim().length < 5}
-                      onPress={() =>
-                        a.run(() => act("resolve_reopen", x.claim_id!))
-                      }
-                    />
-                    <Button
-                      title="Kết thúc / từ chối yêu cầu"
-                      secondary
-                      disabled={a.busy || note.trim().length < 5}
-                      onPress={() =>
-                        a.run(() => act("resolve_reject", x.claim_id!))
-                      }
-                    />
-                  </>
+                  <CaseRecord caseId={x.id} admin onChanged={load} />
                 ) : (
                   <Button
                     title="Đã xử lý báo cáo"
@@ -190,19 +189,30 @@ function Panel() {
           {users.map((u) => (
             <Card key={u.id}>
               <Text style={styles.text}>
-                {u.display_name} · {u.suspended ? "Đã khóa" : "Đang hoạt động"}
+                {u.display_name} ·{" "}
+                {u.suspended
+                  ? "Khóa theo cơ chế cũ"
+                  : "Xem trạng thái tại quyết định tài khoản"}
               </Text>
-              <Button
-                title={
-                  u.suspended ? "Khôi phục tài khoản" : "Tạm khóa tài khoản"
-                }
-                secondary
-                disabled={a.busy || note.trim().length < 5}
-                onPress={() =>
-                  a.run(() => act(u.suspended ? "restore" : "suspend", u.id))
-                }
-              />
+              {u.suspended && (
+                <Button
+                  title="Khôi phục khóa tài khoản cũ"
+                  secondary
+                  disabled={a.busy || note.trim().length < 5}
+                  onPress={() => a.run(() => act("restore", u.id))}
+                />
+              )}
+              <Text style={styles.muted}>
+                Chế tài mới phải được ban hành từ hồ sơ báo cáo, có căn cứ và
+                quyền khiếu nại.
+              </Text>
             </Card>
+          ))}
+          <Text accessibilityRole="header" style={styles.h2}>
+            Quyết định và khiếu nại tài khoản
+          </Text>
+          {sanctions.map((s) => (
+            <SanctionReview key={s.id} sanction={s} onChanged={load} />
           ))}
           <Text accessibilityRole="header" style={styles.h2}>
             Nhật ký quản trị
