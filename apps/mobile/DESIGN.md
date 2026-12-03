@@ -30,6 +30,6 @@ Meeting coordination lives inside the conversation. A calendar action opens a la
 
 ## Handover and account review
 
-After an accepted appointment, the recipient generates a one-use six-digit code and shares it only after checking the item. The holder enters it to complete the return. A delivery report without a code is labelled unverified; complaints remain available after completion. Keep incorrect input for retry and show errors beside the action.
+After an accepted appointment, only the holder sees “Xác nhận đã giao đồ”. This immediately completes the return and notifies the recipient, without a code or recipient confirmation. The recipient can open the notification and report nonreceipt. Use neutral completion wording, not a claim of independent proof. Keep the action available after a failed request and show its error inline; complaints remain available after completion.
 
 Account explains the policy, sanctions and appeals, including during suspension. Case records disclose both participants' statements and appointment/handover facts without private chat or ownership evidence. Admin decisions require findings and a reason, with a preview before saving; sanctions additionally require confirmation that both parties had a chance to respond. Show duration and review results in text, not color alone.

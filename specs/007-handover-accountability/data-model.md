@@ -1,8 +1,8 @@
 # Data model
 
-## Handover
-Handover.claim_id primary key -> claims; meeting_id -> meetings; code_hash bytea nullable, salt uuid, expires_at timestamp, attempts integer 0..5, blocked_until timestamp, reported_at/verified_at timestamp nullable. Public clients can select only safe metadata columns under participant RLS; hash/salt have no grants. Codes only returned to recipient; challenge expires in 10 minutes; five failures block for 10 minutes. Meeting changes invalidate unverified challenge/report metadata.
-HandoverEvent.event in code_issued/delivery_reported/verified/invalidated; actor_id nullable for system invalidation; claim_id/meeting_id; created_at. Append-only through server operations, participant read. Case RPC shares safe events with assigned review context.
+## Handover (T004 current flow)
+Handover.claim_id primary key -> claims; meeting_id -> meetings; delivered_at nullable timestamp marks holder-confirmed completion. New completion records actor/time in HandoverEvent.event=delivery_confirmed and completes claim/reports atomically. Existing verified_at and code_issued/delivery_reported/verified/invalidated events remain historical, never relabelled as a new holder action. Legacy code_hash/salt/expires_at/attempts/blocked_until are cleared/retired; no code endpoints are callable. reported_at remains historical unverified reporting metadata.
+Public clients read safe metadata under participant RLS; no direct writes or secret-column grants. HandoverEvent includes delivery_confirmed alongside historical event values, remains append-only through server operations and scoped case reads. Retry does not add events/notifications or change completion time. Reopened cases clear handover metadata through the existing reviewed operation and require a fresh accepted appointment before holder confirmation.
 
 ## Case (existing abuse_reports extended)
 Case.subject_id profile participant; resolution text nullable; findings text nullable; reviewed_by profile nullable; resolved_at timestamp; resolved existing boolean. One unresolved complaint per creator/claim; clients mutate through RPC only. Completed claim stays completed during review; otherwise disputed. Reopen explicitly resets returned reports and clears handover data; closing confirms completed or rejects uncompleted claim.

@@ -4,7 +4,7 @@ import uuid
 
 import psycopg
 import pytest
-from test_handover import issue, verify
+from test_handover import complete
 from test_workflow import DB, approved, claim, meeting, pytestmark, read, report, request, rpc, users
 
 __all__ = ["users", "pytestmark"]
@@ -23,7 +23,7 @@ def open_case(users, completed=False):
     found, lost, c = approved(users)
     meeting(users, c)
     if completed:
-        assert verify(owner, c, issue(recipient, c))["ok"]
+        assert complete(owner, c)
     rpc(owner, "dispute_claim", {"p_claim_id": c, "p_reason": "Cần xem xét hành vi khi bàn giao đồ theo lịch hẹn."})
     case_id = read(admin, "abuse_reports", f"&claim_id=eq.{c}&resolved=eq.false")[0]["id"]
     return found, lost, c, case_id

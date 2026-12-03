@@ -255,18 +255,16 @@ def test_legacy_confirmations_cannot_bypass_handover(users):
     assert read(a, "claims", f"&id=eq.{c}")[0]["status"] == "approved"
 
 
-def test_cancel_and_dispute_clear_codes(users):
+def test_cancel_and_dispute_block_delivery(users):
     owner, a, _, _admin = users
     _, _, c = approved(users)
     m = meeting(users, c)
-    rpc(a, "issue_handover_code", {"p_claim_id": c})
     rpc(owner, "answer_meeting", {"p_meeting_id": m, "p_accept": False})
-    assert rpc(a, "handover_status", {"p_claim_id": c})["expires_at"] is None
+    rpc(owner, "complete_handover", {"p_claim_id": c}, ok=False)
     meeting(users, c)
-    rpc(a, "issue_handover_code", {"p_claim_id": c})
     rpc(owner, "dispute_claim", {"p_claim_id": c, "p_reason": "Cần xem xét lại bằng chứng sở hữu."})
-    rpc(a, "issue_handover_code", {"p_claim_id": c}, ok=False)
-    assert rpc(a, "handover_status", {"p_claim_id": c})["expires_at"] is None
+    rpc(owner, "complete_handover", {"p_claim_id": c}, ok=False)
+    assert rpc(a, "handover_status", {"p_claim_id": c}) is None
 
 
 def test_worker_revision_guard_and_access(users):
@@ -419,9 +417,9 @@ def test_meeting_retry_does_not_invalidate_handover(users):
     }
     m = rpc(owner, "propose_meeting", args)
     rpc(a, "answer_meeting", {"p_meeting_id": m, "p_accept": True})
-    code = rpc(a, "issue_handover_code", {"p_claim_id": c})["code"]
     assert rpc(owner, "propose_meeting", args) == m
-    assert rpc(owner, "verify_handover_code", {"p_claim_id": c, "p_code": code})["ok"]
+    assert read(a, "meetings", f"&id=eq.{m}")[0]["status"] == "accepted"
+    assert rpc(owner, "complete_handover", {"p_claim_id": c}) is True
 
 
 def test_live_pretrained_search(users):

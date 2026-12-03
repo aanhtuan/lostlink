@@ -4,16 +4,16 @@
 
 ## User Scenarios & Testing
 ### User Story 1 (Priority P1)
-Two parties privately verify ownership and coordinate a return that completes when the holder verifies the recipient’s one-use code. Historical independent confirmations remain preserved.
-**Independent Test**: test_private_evidence_and_chat; test_concurrent_approvals; test_legacy_confirmations_cannot_bypass_handover; test_cancel_and_dispute_clear_codes; test_meeting_retry_does_not_invalidate_handover; test_handover.py; test_accountability.py; full two-user browser journey.
+Two parties privately verify ownership and coordinate a return that completes immediately when the holder confirms delivery. No recipient code or confirmation is needed. Historical independent/code confirmations remain preserved.
+**Independent Test**: test_private_evidence_and_chat; test_concurrent_approvals; test_legacy_confirmations_cannot_bypass_handover; test_cancel_and_dispute_block_delivery; test_meeting_retry_does_not_invalidate_handover; test_handover.py; test_accountability.py; full two-user browser journey.
 **Acceptance Scenarios**: Each functional requirement below must hold for a participant and fail for an unauthorized outsider where applicable.
 
 ## Requirements
 - **FR-001**: Evidence remains visible only to claimant and found-report owner; no AI access.
 - **FR-002**: At most one approved/disputed claim per found report, serialized under concurrent requests.
-- **FR-003**: Approved-party chat, accepted/cancelled meetings, recipient-held handover codes, unverified delivery reports and dispute freeze with reviewed, audited admin resolution. See [007](../007-handover-accountability/spec.md).
+- **FR-003**: Approved-party chat, accepted/cancelled meetings, immediate holder-confirmed delivery, recipient nonreceipt reports and dispute freeze with reviewed, audited admin resolution. See [007](../007-handover-accountability/spec.md).
 - **FR-004**: Chat messages show the sender's current account display name, with “(bạn)” for the current user. Participant names are available only to the two parties of that claim; unrelated users and non-participant administrators do not gain this access.
-- **FR-005**: Approved users propose a return meeting directly inside the conversation. A meeting card shows who proposed it, place, local date/time and status. The other participant can accept or propose a replacement; either participant can cancel. The form opens on request, preserves failed submissions and closes after success. Existing replacement/cancellation and handover-code invalidation rules remain enforced.
+- **FR-005**: Approved users propose a return meeting directly inside the conversation. A meeting card shows who proposed it, place, local date/time and status. The other participant can accept or propose a replacement; either participant can cancel. The form opens on request, preserves failed submissions and closes after success. Replacement/cancellation requires acceptance of the current appointment before holder completion.
 
 ## Key Entities
 Canonical field constraints and transitions: [shared data model](../001-lostlink-mvp/data-model.md). Shared RLS/transactional implementation avoids duplicating tables across features.

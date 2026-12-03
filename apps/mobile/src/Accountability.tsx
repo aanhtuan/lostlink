@@ -57,6 +57,7 @@ const appealName: { [key: string]: string } = {
   revoked: "Đã thu hồi quyết định",
 };
 const eventName: { [key: string]: string } = {
+  delivery_confirmed: "Người giao đã xác nhận giao đồ",
   code_issued: "Người nhận đã tạo mã",
   delivery_reported: "Người giao báo đã giao (chưa xác thực)",
   verified: "Đã xác thực mã bàn giao",
@@ -175,7 +176,7 @@ export function CaseRecord({
                 </Text>
                 <Text style={styles.muted}>
                   {record.case.resolution === "reopen"
-                    ? "Mở lại yêu cầu; cần hẹn và tạo mã mới."
+                    ? "Mở lại yêu cầu; cần hẹn lại trước khi giao đồ."
                     : "Đã đóng hồ sơ. Lịch sử bàn giao được giữ lại."}
                 </Text>
               </>
@@ -428,8 +429,9 @@ export function AccountAccountability({ claimId }: { claimId?: string }) {
         {!claimId && (
           <>
             <Text style={styles.text}>
-              Chỉ đưa mã khi đã nhận và kiểm tra đồ. Báo đã giao chưa có mã
-              không tự hoàn tất; không phản hồi cũng không bị tự động phạt.
+              Người giao xác nhận đã giao thì giao trả hoàn tất ngay và bạn nhận
+              được thông báo. Nếu chưa nhận được đồ, hãy mở yêu cầu để báo cáo.
+              Báo cáo hoặc không phản hồi không tự động dẫn đến xử phạt.
             </Text>
             <Text style={styles.text}>
               Sau khi xem xét căn cứ và cho hai bên cơ hội giải trình, quản trị

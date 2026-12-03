@@ -37,7 +37,7 @@ async function publish(page: Page, kind: string, title: string) {
   return page.url().split("/").pop()!;
 }
 
-test("two users complete private claim, chat, meeting and code-verified return; outsider denied", async ({
+test("two users complete private claim, chat, meeting and holder-confirmed return; outsider denied", async ({
   browser,
 }) => {
   const owner = await browser.newContext({
@@ -110,7 +110,7 @@ test("two users complete private claim, chat, meeting and code-verified return; 
   await expect(q.getByText("Minh", { exact: true })).toBeVisible();
   await expect(p.getByText("Minh (bạn)", { exact: true })).toBeVisible();
   await expect(
-    p.getByRole("button", { name: "Xác thực mã và hoàn tất", exact: true }),
+    p.getByRole("button", { name: "Xác nhận đã giao đồ", exact: true }),
   ).toHaveCount(0);
   await expect(
     p.getByRole("textbox", { name: "Địa điểm hẹn", exact: true }),
@@ -223,7 +223,7 @@ test("two users complete private claim, chat, meeting and code-verified return; 
     p.getByTestId("meeting-card").getByText("Đã hủy", { exact: true }),
   ).toBeVisible();
   await expect(
-    p.getByRole("button", { name: "Xác thực mã và hoàn tất", exact: true }),
+    p.getByRole("button", { name: "Xác nhận đã giao đồ", exact: true }),
   ).toHaveCount(0);
   await p
     .getByRole("button", { name: "Đề xuất lịch nhận đồ", exact: true })
@@ -235,25 +235,17 @@ test("two users complete private claim, chat, meeting and code-verified return; 
     q.getByTestId("meeting-card").getByText("Chờ đồng ý", { exact: true }),
   ).toBeVisible();
   await q.getByRole("button", { name: "Đồng ý lịch hẹn", exact: true }).click();
-  await q.getByRole("button", { name: "Tạo mã nhận đồ", exact: true }).click();
-  const code = await q.getByTestId("handover-code").innerText();
   await p
-    .getByRole("textbox", {
-      name: "Mã bàn giao từ người nhận (6 số)",
-      exact: true,
-    })
-    .fill(code);
-  await p
-    .getByRole("button", { name: "Xác thực mã và hoàn tất", exact: true })
+    .getByRole("button", { name: "Xác nhận đã giao đồ", exact: true })
     .click();
   await expect(
-    p.getByRole("heading", { name: "Đồ vật đã trở về ✓", exact: true }),
+    p.getByRole("heading", { name: "Giao trả đã hoàn tất", exact: true }),
   ).toBeVisible();
   await q
     .getByRole("button", { name: "Làm mới trạng thái", exact: true })
     .click();
   await expect(
-    q.getByRole("heading", { name: "Đồ vật đã trở về ✓", exact: true }),
+    q.getByRole("heading", { name: "Giao trả đã hoàn tất", exact: true }),
   ).toBeVisible();
   await p.screenshot({ path: "artifacts/return-complete.png", fullPage: true });
   await q.goto(`/report/${lost}`);

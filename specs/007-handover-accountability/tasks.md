@@ -13,3 +13,6 @@ One task per branch, sequential stacked commits. Branch naming follows the user'
 
 ## Dependencies and execution
 T001 -> T002 -> T003. No parallel agent execution; each task includes its own tests before local commit. Branches are stacked so final checkout contains all tasks while previous branch tips remain reviewable. No PR or Cloud deployment in scope.
+
+## Phase 4: Holder-confirmed delivery (user correction)
+- [x] T004 [US1] On `fix/007-holder-delivery-completion` based on T003, replace the code flow with immediate holder confirmation in `supabase/migrations/202612030013_holder_delivery.sql` and `apps/mobile/src/Handover.tsx`; add Handover.delivered_at and delivery_confirmed actor/time event per data-model.md. Disable superseded endpoints, preserve historical completion, keep recipient notification/report and reviewed sanctions. Update claim/policy/event labels, current contracts/docs, `supabase/tests/test_handover.py`, affected workflow/accountability tests and browser journeys. Verify authorization, meeting/state guards, atomic completion, retries/concurrency, historical data, notification/nonreceipt report and full sanction regression; record evidence, then commit locally. This task supersedes the active code/unverified-report behavior of T001/T003 without rewriting their historical results.

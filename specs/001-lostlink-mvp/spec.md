@@ -17,14 +17,14 @@ A verified user publishes, searches, edits and archives lost/found reports.
 3. Given saved reports, keyword/category/kind/area filters work without AI; owners can edit/archive only their reports.
 
 ### User Story 2 - Private ownership and return (Priority: P1)
-A claimant privately proves ownership, is approved, chats, schedules and confirms return.
+A claimant privately proves ownership, is approved, chats and schedules; the holder confirms delivery to complete the return.
 **Why this priority**: Protects ownership and completes the core product journey.
 **Independent Test**: Two participants complete a return; a third account is denied evidence/chat. Race two approvals and verify one winner.
 **Acceptance Scenarios**:
 1. Pending evidence is visible only to claimant and found-report owner, never search or AI.
 2. Concurrent approvals produce at most one approved claim per found report.
-3. Only approved parties chat; both independently confirm the active meeting, cancel/reschedule it or dispute the claim.
-4. One return confirmation leaves reports open; both complete them atomically; dispute blocks completion until admin resolution.
+3. Only approved parties chat and coordinate an accepted meeting, cancel/reschedule it or dispute the claim.
+4. Holder confirmation atomically completes both linked reports without recipient confirmation. Recipient can report nonreceipt afterward; pre-completion disputes block completion until reviewed resolution.
 
 ### User Story 3 - AI discovery (Priority: P2)
 Users receive up to five opposite-kind candidates and perform authenticated semantic search.
@@ -42,13 +42,13 @@ Users receive in-app updates and report abuse; administrators resolve disputes, 
 **Independent Test**: Outsider cannot administer; admin can resolve and audit moderation actions; notifications visible only to recipient.
 **Acceptance Scenarios**:
 1. Claim/chat/meeting/return events create recipient-only notifications; read state is user controlled.
-2. Admin resolution is audited, users cannot grant themselves admin, suspended users lose interactions.
+2. Admin resolution is audited, users cannot grant themselves admin, suspended users lose operational interactions but retain own case/appeal access.
 
 ### Edge Cases
 - Duplicate submissions use stable client request IDs and server uniqueness; retries do not duplicate messages/claims.
 - Missing photos on lost reports, image failure, failed upload cleanup, offline errors, expired sessions.
 - AI downtime, stale leases, revision changes during inference, cross-owner access, concurrent decisions.
-- Meeting cancellation/rescheduling clears earlier confirmations; dispute serializes with return completion.
+- Meeting cancellation/rescheduling requires a newly accepted appointment; dispute serializes with holder completion.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ Users receive in-app updates and report abuse; administrators resolve disputes, 
 - **FR-002**: Authenticated report CRUD/archive, three sanitized photos maximum, keyword and kind/category/area filters.
 - **FR-003**: All detail/media/interactions require authentication and active account; private evidence excluded from discovery and AI.
 - **FR-004**: Atomic claim approval permits one approved claim per found report; chat only approved participants.
-- **FR-005**: Meeting proposal/acceptance/cancellation and recipient-code handover; unilateral delivery remains unverified; disputes freeze new completion with reviewed admin escalation, including reports after completion. See [007](../007-handover-accountability/spec.md).
+- **FR-005**: Meeting proposal/acceptance/cancellation and immediate holder-confirmed handover without code or recipient action; notify recipient with nonreceipt report path. Disputes freeze new completion with reviewed admin escalation, including reports after completion. See [007](../007-handover-accountability/spec.md).
 - **FR-006**: Durable revisioned AI queue, versioned vectors, opposite-kind top-five suggestions, authenticated semantic search, fallback keyword discovery.
 - **FR-007**: In-app notifications, Web admin abuse queue, hide/unhide, reviewed warnings/seven-day restrictions or suspension, audited decisions and appeals accessible during suspension.
 - **FR-008**: Server-only secrets, RLS, EXIF removal, input/file validation and idempotent retries; test concurrent and outsider access.

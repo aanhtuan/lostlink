@@ -1,10 +1,11 @@
 # RPC contract
 
 All operations authenticate a verified identity. All writes are transactional server operations with explicit grants; helpers are not publicly callable.
-- issue_handover_code(p_claim_id) -> {code, expires_at}; claimant-only, accepted meeting, approved and operational participants, no open case. Code not read back later; regeneration invalidates previous value.
-- verify_handover_code(p_claim_id,p_code) -> {ok,error?,completed?}; owner-only. Rejections for incorrect/expired/cooldown return ok=false to preserve counters; unauthorized operations raise 42501. Completed verification retries by holder return ok=true without duplicate events.
-- report_delivery(p_claim_id) -> void; owner-only, accepted meeting, approved; repeated calls do not duplicate notifications.
-- dispute_claim(p_claim_id,p_reason) -> void; party-only, approved/disputed/completed. Repeated unresolved complaint updates reason without duplicate case; invalidates unverified code. No completion while open.
+- complete_handover(p_claim_id) -> boolean true; active holder-only, approved claim, accepted appointment, visible/open report, operational participants, no unresolved pre-completion case. Atomically marks both linked reports returned and claim completed, rejects other pending claims, records delivery_confirmed and delivered_at, notifies both parties. Authorized retries of completed claims are read-only success, including during a post-completion complaint. Recipient takes no action.
+- handover_status(p_claim_id) -> safe meeting_id/reported_at/verified_at/delivered_at metadata or null; party-only. verified_at describes historical code completion, delivered_at describes current holder confirmation.
+- issue_handover_code / verify_handover_code: disabled and execute grants revoked. No code flow remains.
+- report_delivery: retired; rejects stale clients rather than silently turning an old unverified action into completion. confirm_return remains retired.
+- dispute_claim(p_claim_id,p_reason) -> void; party-only, approved/disputed/completed. Repeated unresolved complaint updates reason without duplicate case. No completion while an unresolved pre-completion case exists; post-completion reporting preserves returned inventory.
 - case_record(p_case_id) -> scoped case, participants, statements, meetings, events; party or uninvolved active admin; no private evidence/messages/code data.
 - submit_case_statement(p_case_id,p_body) -> void; either party, verified identity, unresolved case.
 - review_case(p_case_id,p_resolution,p_target,p_action,p_reason,p_findings,p_heard_both) -> void; uninvolved active admin. Resolution reopen/close; action none/warning/claim_restriction/suspension. Idempotent repeated decision. Required findings, reason, heard_both=true for sanctions; target participant and not an admin.

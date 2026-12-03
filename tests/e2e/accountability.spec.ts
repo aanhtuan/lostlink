@@ -123,7 +123,7 @@ async function setup() {
   return { holder, recipient, claimId };
 }
 
-test("unverified delivery, both statements, reviewed suspension, appeal and revocation", async ({
+test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal and revocation", async ({
   browser,
 }) => {
   const fixture = await setup();
@@ -145,20 +145,21 @@ test("unverified delivery, both statements, reviewed suspension, appeal and revo
     await login(admin, demo.admin);
     await holder.goto(`/claim/${fixture.claimId}`);
     await recipient.goto(`/claim/${fixture.claimId}`);
+    await expect(
+      recipient.getByText("Người giao sẽ xác nhận sau khi đưa đồ.", {
+        exact: false,
+      }),
+    ).toBeVisible();
     await holder
-      .getByRole("button", { name: "Báo đã giao (chưa có mã)", exact: true })
+      .getByRole("button", { name: "Xác nhận đã giao đồ", exact: true })
       .click();
     await expect(
-      recipient
-        .getByRole("alert")
-        .filter({ hasText: "Người giao báo đã giao" }),
-    ).toBeVisible();
-    await expect(
       recipient.getByRole("heading", {
-        name: "Đồ vật đã trở về ✓",
+        name: "Giao trả đã hoàn tất",
         exact: true,
       }),
-    ).toHaveCount(0);
+    ).toBeVisible();
+    await expect(recipient.getByTestId("handover-code")).toHaveCount(0);
     await recipient
       .getByRole("textbox", { name: "Nội dung tranh chấp", exact: true })
       .fill("Tôi chưa nhận được đồ dù người giao đã báo đã giao.");
@@ -197,6 +198,7 @@ test("unverified delivery, both statements, reviewed suspension, appeal and revo
       .getByRole("button", { name: "Làm mới trạng thái", exact: true })
       .click();
     const holderCase = holder.getByTestId(`case-${caseId}`);
+    await expect(holderCase).toBeVisible();
     await holderCase
       .getByRole("button", { name: "Mở hồ sơ và giải trình", exact: true })
       .click();
@@ -243,7 +245,7 @@ test("unverified delivery, both statements, reviewed suspension, appeal and revo
       .click();
     await adminCase
       .getByRole("button", {
-        name: `Xử lý: ${fixture.recipient.name}`,
+        name: `Xử lý: ${fixture.holder.name}`,
         exact: true,
       })
       .click();
@@ -268,37 +270,43 @@ test("unverified delivery, both statements, reviewed suspension, appeal and revo
     await adminCase
       .getByRole("button", { name: "Lưu quyết định đã xem xét", exact: true })
       .click();
-    await recipient.goto("/account");
+    await expect
+      .poll(
+        async () =>
+          (await rpc(fixture.holder.token, "my_accountability")).suspended,
+      )
+      .toBe(true);
+    await holder.goto("/account");
     await expect(
-      recipient.getByText("Hoạt động tài khoản đang tạm dừng.", {
+      holder.getByText("Hoạt động tài khoản đang tạm dừng.", {
         exact: false,
       }),
     ).toBeVisible();
-    await recipient
+    await holder
       .getByRole("textbox", { name: "Lý do khiếu nại quyết định", exact: true })
       .fill("Tôi có thông tin mới và đề nghị thu hồi quyết định demo này.");
-    await recipient
+    await holder
       .getByRole("button", { name: "Gửi khiếu nại quyết định", exact: true })
       .click();
     await expect(
-      recipient.getByText("Đang chờ xét khiếu nại", { exact: true }),
+      holder.getByText("Đang chờ xét khiếu nại", { exact: true }),
     ).toBeVisible();
     for (const viewport of [
       { width: 375, height: 812 },
       { width: 844, height: 390 },
     ]) {
-      await recipient.setViewportSize(viewport);
+      await holder.setViewportSize(viewport);
       await expect
         .poll(() =>
-          recipient.evaluate(
+          holder.evaluate(
             () => document.documentElement.scrollWidth > window.innerWidth,
           ),
         )
         .toBe(false);
-      await recipient
+      await holder
         .getByText("Quy định và quyền khiếu nại", { exact: true })
         .scrollIntoViewIfNeeded();
-      await recipient.screenshot({
+      await holder.screenshot({
         path: `artifacts/accountability-${viewport.width}.png`,
       });
     }
@@ -321,21 +329,27 @@ test("unverified delivery, both statements, reviewed suspension, appeal and revo
     await sanction
       .getByRole("button", { name: "Xác nhận kết quả xét lại", exact: true })
       .click();
-    await recipient
+    await expect(
+      sanction.getByText(
+        "Kết quả: Đã đối chiếu thông tin bổ sung, thu hồi quyết định demo.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await holder
       .getByRole("button", { name: "Làm mới hồ sơ tài khoản", exact: true })
       .click();
     await expect(
-      recipient.getByText("Đã thu hồi quyết định", { exact: true }),
+      holder.getByText("Đã thu hồi quyết định", { exact: true }),
     ).toBeVisible();
     await expect(
-      recipient.getByText("Hoạt động tài khoản đang tạm dừng.", {
+      holder.getByText("Hoạt động tài khoản đang tạm dừng.", {
         exact: false,
       }),
     ).toHaveCount(0);
-    expect(await rpc(fixture.recipient.token, "is_active")).toBe(true);
+    expect(await rpc(fixture.holder.token, "is_active")).toBe(true);
     expect(errors).toEqual([]);
   } finally {
-    await Promise.all([
+    await Promise.allSettled([
       holderContext.close(),
       recipientContext.close(),
       adminContext.close(),
@@ -343,7 +357,7 @@ test("unverified delivery, both statements, reviewed suspension, appeal and revo
   }
 });
 
-test("wrong code retains input, correct code completes, report stays available after completion", async ({
+test("delivery retry, recipient notification and nonreceipt report without a code", async ({
   browser,
 }) => {
   const fixture = await setup();
@@ -356,34 +370,73 @@ test("wrong code retains input, correct code completes, report stays available a
     await login(recipient, fixture.recipient);
     await holder.goto(`/claim/${fixture.claimId}`);
     await recipient.goto(`/claim/${fixture.claimId}`);
-    await recipient
-      .getByRole("button", { name: "Tạo mã nhận đồ", exact: true })
-      .click();
-    const code = await recipient.getByTestId("handover-code").innerText();
-    const input = holder.getByRole("textbox", {
-      name: "Mã bàn giao từ người nhận (6 số)",
+    await expect(
+      recipient.getByRole("button", {
+        name: "Xác nhận đã giao đồ",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      recipient.getByRole("button", { name: "Tạo mã nhận đồ", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      holder.getByRole("textbox", {
+        name: "Mã bàn giao từ người nhận (6 số)",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    const endpoint = "**/rest/v1/rpc/complete_handover";
+    await holder.route(endpoint, (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          message: "Lỗi kết nối demo, vui lòng thử lại.",
+        }),
+      }),
+    );
+    const confirm = holder.getByRole("button", {
+      name: "Xác nhận đã giao đồ",
       exact: true,
     });
-    const wrong = code === "000001" ? "000002" : "000001";
-    await input.fill(wrong);
-    await holder
-      .getByRole("button", { name: "Xác thực mã và hoàn tất", exact: true })
-      .click();
-    await expect(holder.getByRole("alert")).toContainText("Mã chưa đúng");
-    await expect(input).toHaveValue(wrong);
-    await input.fill(code);
-    await holder
-      .getByRole("button", { name: "Xác thực mã và hoàn tất", exact: true })
-      .click();
+    await confirm.click();
+    await expect(holder.getByRole("alert")).toContainText("Lỗi kết nối demo");
+    await expect(confirm).toBeEnabled();
     await expect(
-      holder.getByRole("heading", { name: "Đồ vật đã trở về ✓", exact: true }),
+      recipient.getByRole("heading", {
+        name: "Giao trả đã hoàn tất",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await holder.unroute(endpoint);
+    await confirm.click();
+    await expect(
+      holder.getByRole("heading", {
+        name: "Giao trả đã hoàn tất",
+        exact: true,
+      }),
+    ).toBeVisible();
+    // The recipient does not confirm anything; completion and notification already exist.
+    await recipient.goto("/notifications");
+    const notice = recipient
+      .getByRole("heading", { name: /Người giao đã xác nhận giao đồ/ })
+      .locator("..");
+    await expect(notice).toContainText("Nếu chưa nhận được đồ");
+    await notice
+      .getByRole("button", { name: "Xem cập nhật", exact: true })
+      .click();
+    await expect(recipient).toHaveURL(`/claim/${fixture.claimId}`);
+    await expect(
+      recipient.getByRole("heading", {
+        name: "Giao trả đã hoàn tất",
+        exact: true,
+      }),
     ).toBeVisible();
     await recipient
-      .getByRole("button", { name: "Làm mới trạng thái", exact: true })
-      .click();
-    await recipient
       .getByRole("textbox", { name: "Nội dung tranh chấp", exact: true })
-      .fill("Có vấn đề sau khi nhận đồ, đề nghị xem xét lại bàn giao.");
+      .fill(
+        "Người giao đã xác nhận nhưng tôi chưa nhận được đồ, đề nghị xem xét.",
+      );
     await recipient
       .getByRole("button", {
         name: "Tôi chưa nhận được đồ / Báo cáo vấn đề",
@@ -398,24 +451,31 @@ test("wrong code retains input, correct code completes, report stays available a
     ).toBeVisible();
     await expect(
       recipient.getByRole("heading", {
-        name: "Đồ vật đã trở về ✓",
+        name: "Giao trả đã hoàn tất",
         exact: true,
       }),
     ).toBeVisible();
-    await recipient.setViewportSize({ width: 375, height: 812 });
-    await expect
-      .poll(() =>
-        recipient.evaluate(
-          () => document.documentElement.scrollWidth > window.innerWidth,
-        ),
-      )
-      .toBe(false);
-    await recipient
-      .getByRole("heading", { name: "Bàn giao bằng mã nhận đồ", exact: true })
-      .scrollIntoViewIfNeeded();
-    await recipient.screenshot({
-      path: "artifacts/handover-completed-report.png",
-    });
+    const summary = await rpc(fixture.holder.token, "my_accountability");
+    expect(summary.sanctions).toHaveLength(0);
+    for (const viewport of [
+      { width: 375, height: 812 },
+      { width: 844, height: 390 },
+    ]) {
+      await recipient.setViewportSize(viewport);
+      await expect
+        .poll(() =>
+          recipient.evaluate(
+            () => document.documentElement.scrollWidth > window.innerWidth,
+          ),
+        )
+        .toBe(false);
+      await recipient
+        .getByRole("heading", { name: "Bàn giao đồ", exact: true })
+        .evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await recipient.screenshot({
+        path: `artifacts/holder-delivery-${viewport.width}.png`,
+      });
+    }
   } finally {
     await h.close();
     await r.close();

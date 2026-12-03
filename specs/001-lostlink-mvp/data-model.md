@@ -37,15 +37,15 @@ All other accounts are users; LOST/FOUND belongs to reports and does not create 
 - Meeting.scheduled_at: future on proposal.
 - Meeting.request_id: UUID unique per proposer for idempotent retry.
 - Meeting.status: proposed | accepted | cancelled.
-- The recipient of a proposal accepts; replacement/cancellation invalidates unverified handover codes.
+- The recipient of a proposal accepts; replacement/cancellation blocks completion until the current appointment is accepted.
 
 ## Confirmation
 - Confirmation.claim_id + user_id unique, points to active accepted meeting.
-- Historical records retained; no new completion through the old confirmation endpoint. Claim/report locks serialize code redemption/dispute.
+- Historical records retained; no new completion through the old confirmation endpoint. Claim/report locks serialize holder completion/dispute.
 
 ## Handover / Reviewed case / AccountSanction
 - Canonical fields and constraints: [007 data model](../007-handover-accountability/data-model.md).
-- Recipient-only ten-minute codes; holder-only redemption; five failures impose a ten-minute cooldown. Unilateral reports never complete a return.
+- Holder-only `complete_handover` immediately completes the return after an accepted appointment; records delivered_at and delivery_confirmed actor/time event. Recipient receives a notification/report path and takes no confirmation action. Historical code fields/events remain preserved; code endpoints are retired.
 - Cases support both-party statements and reasoned admin findings; no automatic penalty. Timed restrictions/suspension last seven days, with appeal and revocation.
 - Completed reports remain returned during a complaint; only a reasoned explicit reopening releases them.
 

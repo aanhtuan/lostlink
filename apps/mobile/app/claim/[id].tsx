@@ -168,7 +168,10 @@ function Content({ id }: { id: string }) {
           load().catch(() => {});
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        // Catch updates made between the initial fetch and Realtime becoming ready.
+        if (status === "SUBSCRIBED") void load().catch(() => {});
+      });
     return () => {
       void supabase.removeChannel(channel);
     };
@@ -210,7 +213,12 @@ function Content({ id }: { id: string }) {
           title="Làm mới trạng thái"
           secondary
           disabled={a.busy}
-          onPress={() => a.run(load)}
+          onPress={() =>
+            a.run(async () => {
+              await load();
+              setCaseRefresh((value) => value + 1);
+            })
+          }
         />
         <ErrorText error={a.error} />
       </Card>
@@ -425,8 +433,8 @@ function Content({ id }: { id: string }) {
                 </Text>
                 {activeMeeting && (
                   <Text style={styles.muted}>
-                    Gửi lịch mới sẽ thay thế lịch hiện tại và xóa xác nhận giao
-                    trả trước đó.
+                    Gửi lịch mới sẽ thay thế lịch hiện tại. Hai bên cần đồng ý
+                    lịch mới trước khi bàn giao.
                   </Text>
                 )}
                 <Field
@@ -481,7 +489,6 @@ function Content({ id }: { id: string }) {
         claimId={id}
         claimStatus={claim.status}
         owner={owner}
-        meetingId={meeting?.id}
         accepted={meeting?.status === "accepted"}
         onChange={load}
       />
@@ -530,11 +537,11 @@ function Content({ id }: { id: string }) {
       {claim.status === "completed" && (
         <Card>
           <Text accessibilityRole="header" style={styles.h2}>
-            Đồ vật đã trở về ✓
+            Giao trả đã hoàn tất
           </Text>
           <Text style={styles.text}>
-            Lịch sử bàn giao được lưu lại. Nếu có vấn đề, bạn vẫn có thể báo cáo
-            để được xem xét.
+            Lịch sử bàn giao được lưu lại. Nếu chưa nhận được đồ hoặc có vấn đề,
+            bạn vẫn có thể báo cáo để được xem xét.
           </Text>
         </Card>
       )}

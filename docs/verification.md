@@ -70,3 +70,17 @@ Phần này thay thế mô tả luồng xác nhận trong các kết quả lịc
 Migrations 011/012 áp dụng bằng migration up trên Supabase local, không reset dữ liệu. Nhánh theo task: `feature/007-handover-code` → `feature/007-reviewed-sanctions` → `chore/007-handover-verification`; có commit local riêng. `main` giữ nguyên `82c4616`; chưa push, merge, chạy GitHub Actions hoặc deploy trong lần này.
 
 Ảnh tại `artifacts/accountability-375.png`, `artifacts/accountability-844.png`, `artifacts/handover-completed-report.png` (bị Git bỏ qua). Không nghiệm thu native/thiết bị thật, text scaling, screen reader hay Cloud trong lần này. Thời hạn mã/cooldown 10 phút và hạn chế/đình chỉ 7 ngày là mặc định sản phẩm có thể điều chỉnh. Bằng chứng và phạm vi: [007 handover accountability](../specs/007-handover-accountability/evidence.md).
+
+## T004: Người giao xác nhận hoàn tất ngay — 2026-12-03
+
+Theo yêu cầu sửa của người dùng, phần này thay thế luồng mã 6 số trong các kết quả T001–T003 phía trên. Đã bỏ tạo/nhập mã, thời hạn và cooldown khỏi luồng đang dùng. Sau lịch hẹn được đồng ý, người giao bấm “Xác nhận đã giao đồ” thì hệ thống hoàn tất ngay, đóng cả tin mất/nhặt và gửi thông báo. Người nhận không cần xác nhận; nếu chưa nhận được, mở thông báo → Xem cập nhật → báo cáo để admin xét. Chế tài, giải trình và khiếu nại vẫn giữ nguyên.
+
+Migration 013 đã áp dụng local bằng migration up, không reset; các API mã/báo chưa xác thực cũ bị ngừng, lịch sử đã hoàn tất được giữ nguyên. Hoàn tất chỉ ghi một sự kiện có người thực hiện/thời điểm; gửi lặp không tạo thêm thông báo. Báo cáo sau hoàn tất không tự mở lại đồ hoặc tự áp dụng chế tài.
+
+- Supabase local: **32 passed**, gồm phân quyền, điều kiện lịch/trạng thái, đóng hai tin, retry/concurrency, thông báo/báo chưa nhận, dữ liệu cũ và hồi quy chế tài.
+- Backend: **12 passed**, còn cảnh báo httpx/Starlette có sẵn.
+- Toàn bộ trình duyệt: **9 passed (53.8s)**, gồm hai luồng mới và các hồi quy tài khoản/chat/lịch hẹn/upload/phiên/AI outage. Người giao bị đình chỉ vẫn khiếu nại được và admin thu hồi được; thông báo dẫn về đúng yêu cầu, lỗi mạng cho phép thử lại, không còn bước mã.
+- TypeScript, Ruff, Web export, Prettier và diff check: **PASS**. Lint: **0 lỗi / 9 cảnh báo cũ**.
+- 375×812 và 844×390 không tràn ngang; ảnh đã xem trong `artifacts/holder-delivery-375.png` và `artifacts/holder-delivery-844.png` (bị Git bỏ qua). Chưa kiểm thử native/thiết bị thật hoặc Cloud trong task này.
+
+Nhánh riêng T004: `fix/007-holder-delivery-completion`, dựa trên T003 `90314fd`. `main` vẫn `82c4616`; chưa push/merge/deploy. Xem [bằng chứng hiện tại](../specs/007-handover-accountability/evidence.md).
