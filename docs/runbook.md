@@ -83,6 +83,10 @@ Tạo tài khoản bình thường và xác thực email trước. Người vậ
 insert into public.admins(user_id) values ('UUID-CUA-QUAN-TRI');
 ```
 
-Người dùng không thể tự cấp quyền. Admin chỉ đọc metadata yêu cầu; bằng chứng vẫn chỉ hai bên đọc. Trang Web `/admin` cho phép xử lý báo cáo, ẩn tin, khóa tài khoản, xử lý tranh chấp và xem nhật ký. Admin không thể xác nhận thay hai bên.
+Người dùng không thể tự cấp quyền. Admin chỉ đọc metadata yêu cầu; bằng chứng vẫn chỉ hai bên đọc. Trang Web `/admin` xử lý báo cáo, ẩn tin và mở hồ sơ bàn giao. Chế tài mới cần căn cứ, lý do, tài khoản thuộc hồ sơ và xác nhận cơ hội giải trình của hai bên; xem lại trước khi lưu. Cảnh cáo hoặc hạn chế yêu cầu/đình chỉ 7 ngày, có khiếu nại và thu hồi. Admin không xác nhận mã thay người dùng. Khôi phục khóa cũ chỉ xử lý `profiles.suspended`, không thu hồi chế tài mới; dùng mục quyết định/khiếu nại để thu hồi. Người bị đình chỉ vẫn truy cập Tài khoản để xem hồ sơ và khiếu nại.
 
 Cờ `LOSTLINK_LOCAL_ANDROID=1` chỉ bật HTTP cho APK demo local/emulator. Build endpoint HTTPS không đặt cờ này; mặc định cleartext bị chặn. Ứng dụng ảnh không yêu cầu quyền microphone/overlay.
+
+## Cập nhật mã bàn giao (2026-12-03)
+
+Giữ dữ liệu local, chạy `npx supabase migration up --local` để áp dụng migrations 011–012; không reset. Mã nhận đồ chỉ hiển thị lúc người nhận tạo và nằm trong bộ nhớ màn hình, không lưu vào tài khoản Markdown hay log. Tải lại trang cần tạo mã mới; mã cũ sẽ bị thay thế. Mã hết hạn sau 10 phút; nhập sai 5 lần chờ 10 phút. Thông báo đã giao chưa có mã không tự hoàn tất dù người nhận không trả lời. Các bản hoàn tất cũ được giữ nguyên.

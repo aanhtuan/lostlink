@@ -4,7 +4,7 @@ Identifiers are UUIDs; timestamps UTC; client renders local time. Sensitive muta
 ## Profile
 - Profile.id: auth user ID.
 - Profile.display_name: 1..80 characters.
-- Profile.suspended: server-admin controlled boolean.
+- Profile.suspended: legacy server-admin suspension boolean; reviewed timed sanctions now use AccountSanction.
 Admin membership separate table, no client insert/update rights.
 All other accounts are users; LOST/FOUND belongs to reports and does not create separate account roles.
 
@@ -37,15 +37,21 @@ All other accounts are users; LOST/FOUND belongs to reports and does not create 
 - Meeting.scheduled_at: future on proposal.
 - Meeting.request_id: UUID unique per proposer for idempotent retry.
 - Meeting.status: proposed | accepted | cancelled.
-- Both participants accept; new/cancelled meeting clears return confirmations.
+- The recipient of a proposal accepts; replacement/cancellation invalidates unverified handover codes.
 
 ## Confirmation
 - Confirmation.claim_id + user_id unique, points to active accepted meeting.
-- Claim lock serializes confirmation/dispute. Two distinct parties required for completion.
+- Historical records retained; no new completion through the old confirmation endpoint. Claim/report locks serialize code redemption/dispute.
+
+## Handover / Reviewed case / AccountSanction
+- Canonical fields and constraints: [007 data model](../007-handover-accountability/data-model.md).
+- Recipient-only ten-minute codes; holder-only redemption; five failures impose a ten-minute cooldown. Unilateral reports never complete a return.
+- Cases support both-party statements and reasoned admin findings; no automatic penalty. Timed restrictions/suspension last seven days, with appeal and revocation.
+- Completed reports remain returned during a complaint; only a reasoned explicit reopening releases them.
 
 ## Notification / Abuse / Audit
 - Notification.recipient: private auth ID; read flag recipient controlled.
-- Abuse.reason: 10..2000 chars; creator/admin-only.
+- Abuse.reason: 10..2000 chars; direct reads creator/admin-only; scoped case RPC allows both involved parties, even when suspended.
 - Audit: append-only server side, admin-readable.
 
 ## Embedding / Job / Match

@@ -9,7 +9,7 @@ One task per branch, sequential stacked commits. Branch naming follows the user'
 - [x] T002 [US2] On `feature/007-reviewed-sanctions` based on T001, implement `supabase/migrations/202612030012_reviewed_sanctions.sql`, `apps/mobile/src/Accountability.tsx`, account/admin/claim integration and `supabase/tests/test_accountability.py`. Enforce [data-model.md](data-model.md) Case.subject_id/resolution/findings/reviewed_by/resolved_at/resolved, Statement.case_id/user_id/body, and Sanction.id/case_id/user_id/action/reason/expires_at/revoked_at/revocation_reason/appeal/appeal_status/appeal_response. Verify allegation alone has no effect, role guards, sanctions, expiry, statements, appeal/revocation and no private chat/evidence disclosure.
 
 ## Phase 3: Integrated acceptance
-- [ ] T003 On `chore/007-handover-verification` based on T002, add `tests/e2e/accountability.spec.ts`, update `README.md`, `docs/verification.md`, `specs/003-private-return/spec.md` and parent contracts/data-model; run local DB/backend/browser/type/lint checks; capture responsive evidence in ignored `artifacts/` and record results/limits in `evidence.md`.
+- [x] T003 On `chore/007-handover-verification` based on T002, add `tests/e2e/accountability.spec.ts`, update `README.md`, `docs/verification.md`, `specs/003-private-return/spec.md` and parent contracts/data-model; run local DB/backend/browser/type/lint checks; capture responsive evidence in ignored `artifacts/` and record results/limits in `evidence.md`.
 
 ## Dependencies and execution
 T001 -> T002 -> T003. No parallel agent execution; each task includes its own tests before local commit. Branches are stacked so final checkout contains all tasks while previous branch tips remain reviewable. No PR or Cloud deployment in scope.

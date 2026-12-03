@@ -7,8 +7,8 @@ Dùng tài khoản local giả A (người mất), B (người nhặt) và C (ng
 3. **Gợi ý**: Làm mới gợi ý hoặc tìm bằng ảnh/mô tả. Chỉ tối đa năm kết quả đối ứng. Không trình bày điểm tương đồng như tỷ lệ xác nhận đúng chủ.
 4. **Xác minh**: A gửi đặc điểm bí mật, chọn tin mất của mình và ảnh bằng chứng tùy chọn. B mở yêu cầu để xem. C mở cùng yêu cầu sẽ không thấy bằng chứng và không thể chat/duyệt.
 5. **Phối hợp**: B chấp thuận; A/B chat, chọn nơi công cộng, ngày và giờ; bên còn lại đồng ý. Có thể trình diễn hủy rồi hẹn lại.
-6. **Giao trả**: A xác nhận trước; tin vẫn mở và hiện 1/2. B xác nhận; trạng thái hoàn tất và cả tin mất/nhặt đóng. Không giả vờ một phía đã đủ.
-7. **Quản trị**: Dùng một yêu cầu khác để mở tranh chấp; xác nhận bị khóa. Quản trị Web xử lý có lý do/nhật ký; không xác nhận giao trả thay người dùng.
+6. **Giao trả**: Người nhận tạo mã sau khi cầm và kiểm tra đồ; người giao nhập mã để hoàn tất và đóng tin mất/nhặt. Thử báo đã giao chưa có mã: chỉ tạo thông báo chưa xác thực.
+7. **Quản trị**: Dùng một yêu cầu khác để mở tranh chấp; xác nhận bị khóa. Hai bên giải trình; quản trị Web ghi căn cứ/lý do, xem lại quyết định rồi mới áp dụng chế tài. Thử khiếu nại từ Tài khoản khi bị đình chỉ và admin thu hồi. Admin không nhập mã thay người dùng.
 8. **Kết thúc bằng bằng chứng**: cho thấy docs/verification.md, tests, CPU benchmark và giới hạn dataset/thiết bị/Cloud. Mục tiêu Recall@5 >=80% chưa phải kết quả đã đạt.
 
 Có thể ghi màn hình Web local để minh họa, nhưng video nghiệm thu cuối kỳ cần chạy endpoint máy chủ và thiết bị đúng theo yêu cầu. Không công bố mật khẩu/tokens hoặc trace chứa session.

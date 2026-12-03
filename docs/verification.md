@@ -53,3 +53,20 @@ Ngày 2026-11-30, nhánh `feature/lostlink-mvp`: kiểm tra lại toàn bộ b�
 - Đã kiểm tra file chuẩn bị công bố: không chứa service key hay mật khẩu demo local; `accound.md`, `.env`, `artifacts/`, model, thư viện và build sinh tự động được Git bỏ qua.
 
 Cơ chế mã bàn giao, chế tài mới và hợp tác đơn vị tại Đà Nẵng đang ở mức thảo luận, chưa triển khai. Luồng hiện tại vẫn yêu cầu hai bên xác nhận giao trả. Những kiểm tra local này không thay thế GitHub Actions hoặc nghiệm thu Cloud/thiết bị thật.
+
+## Mã bàn giao và chế tài có xét duyệt — 2026-12-03
+
+Phần này thay thế mô tả luồng xác nhận trong các kết quả lịch sử phía trên. Đã triển khai mã bàn giao một lần, báo đã giao chưa xác thực, giải trình hai bên, quyết định quản trị có căn cứ và khiếu nại ngay cả khi tài khoản bị đình chỉ. Không có tích hợp cơ quan/đối tác Đà Nẵng hoặc chế tài pháp luật.
+
+| Kiểm tra | Kết quả local |
+|---|---|
+| Supabase integration | **31 passed**; quyền riêng tư, mã/hết hạn/cooldown, hủy lịch, retry/concurrency, chế tài/hết hiệu lực/khiếu nại, hồi quy |
+| Backend unit/API/media/evaluation | **12 passed**; còn cảnh báo chuyển đổi httpx của Starlette |
+| Browser E2E | **9 passed**; gồm hai phía và admin, đình chỉ → khiếu nại → thu hồi, nhập sai → nhập đúng, báo cáo sau hoàn tất |
+| TypeScript / Ruff / Web export | **PASS** |
+| Mobile lint | **0 lỗi**, 9 cảnh báo dependency hook có sẵn |
+| Responsive | **PASS** trong các ca mới tại 375×812 và 844×390; không tràn ngang |
+
+Migrations 011/012 áp dụng bằng migration up trên Supabase local, không reset dữ liệu. Nhánh theo task: `feature/007-handover-code` → `feature/007-reviewed-sanctions` → `chore/007-handover-verification`; có commit local riêng. `main` giữ nguyên `82c4616`; chưa push, merge, chạy GitHub Actions hoặc deploy trong lần này.
+
+Ảnh tại `artifacts/accountability-375.png`, `artifacts/accountability-844.png`, `artifacts/handover-completed-report.png` (bị Git bỏ qua). Không nghiệm thu native/thiết bị thật, text scaling, screen reader hay Cloud trong lần này. Thời hạn mã/cooldown 10 phút và hạn chế/đình chỉ 7 ngày là mặc định sản phẩm có thể điều chỉnh. Bằng chứng và phạm vi: [007 handover accountability](../specs/007-handover-accountability/evidence.md).

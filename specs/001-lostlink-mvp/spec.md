@@ -57,9 +57,9 @@ Users receive in-app updates and report abuse; administrators resolve disputes, 
 - **FR-002**: Authenticated report CRUD/archive, three sanitized photos maximum, keyword and kind/category/area filters.
 - **FR-003**: All detail/media/interactions require authentication and active account; private evidence excluded from discovery and AI.
 - **FR-004**: Atomic claim approval permits one approved claim per found report; chat only approved participants.
-- **FR-005**: Meeting proposal/acceptance/cancellation and independent two-party return; disputes freeze completion with admin escalation.
+- **FR-005**: Meeting proposal/acceptance/cancellation and recipient-code handover; unilateral delivery remains unverified; disputes freeze new completion with reviewed admin escalation, including reports after completion. See [007](../007-handover-accountability/spec.md).
 - **FR-006**: Durable revisioned AI queue, versioned vectors, opposite-kind top-five suggestions, authenticated semantic search, fallback keyword discovery.
-- **FR-007**: In-app notifications, Web admin abuse queue, hide/unhide, suspend/restore and audited dispute resolution.
+- **FR-007**: In-app notifications, Web admin abuse queue, hide/unhide, reviewed warnings/seven-day restrictions or suspension, audited decisions and appeals accessible during suspension.
 - **FR-008**: Server-only secrets, RLS, EXIF removal, input/file validation and idempotent retries; test concurrent and outsider access.
 - **FR-009**: Evaluation CLI for >=100 objects plus >=200 distractors, object-isolated calibration/test, Recall@5, MRR@5, latency and RAM.
 - **FR-010**: Runnable source, CI, migration/setup/run/deploy instructions, APK profile/Web export/Expo Go, recorded acceptance evidence.

@@ -5,13 +5,13 @@
 ## User Scenarios & Testing
 ### User Story 1 (Priority P1)
 Recipients receive private in-app updates; administrators supervise abuse and disputes on Web.
-**Independent Test**: test_suspend_and_hidden_report; test_private_evidence_and_chat includes admin evidence/notification denial; test_cancel_and_dispute_clear_confirmations audits resolution; browser outsider administration denial.
+**Independent Test**: test_suspend_and_hidden_report; test_private_evidence_and_chat includes admin evidence/notification denial; test_accountability.py covers reviewed sanctions, statement privacy and appeals; browser outsider administration denial.
 **Acceptance Scenarios**: Each functional requirement below must hold for a participant and fail for an unauthorized outsider where applicable.
 
 ## Requirements
 - **FR-001**: Only notification recipient reads/marks their notifications.
 - **FR-002**: No user can self-grant admin or bypass RLS; admin does not gain ownership evidence access.
-- **FR-003**: Audit hide/unhide, suspend/restore and dispute resolution; admin never confirms a return on behalf of a party.
+- **FR-003**: Audit hide/unhide, reviewed sanctions/appeals and dispute resolution per [007](../007-handover-accountability/spec.md); admin never confirms a return on behalf of a party.
 
 ## Key Entities
 Canonical field constraints and transitions: [shared data model](../001-lostlink-mvp/data-model.md). Shared RLS/transactional implementation avoids duplicating tables across features.

@@ -87,7 +87,7 @@ def users():
             body={"email": email, "password": password},
         )
         assert logged.is_success, logged.text
-        output.append({"id": created.json()["id"], "token": logged.json()["access_token"]})
+        output.append(FixtureIdentity({"id": created.json()["id"], "token": logged.json()["access_token"]}))
     with psycopg.connect(DB, autocommit=True) as db:
         db.execute("insert into public.admins(user_id) values(%s)", (output[3]["id"],))
     return output
@@ -328,29 +328,18 @@ def test_suspend_and_hidden_report(users):
     rpc(
         admin,
         "admin_action",
-        {"p_action": "suspend", "p_target": a["id"], "p_note": "Thử khóa tài khoản"},
-    )
-    assert read(a, "reports") == []
-    rpc(
-        a,
-        "submit_claim",
-        {
-            "p_report_id": found,
-            "p_evidence": "test private evidence",
-            "p_lost_report_id": None,
-            "p_request_id": str(uuid.uuid4()),
-        },
+        {"p_action": "suspend", "p_target": a["id"], "p_note": "Thử khóa tài khoản không có hồ sơ"},
         ok=False,
     )
-    rpc(
-        admin,
-        "admin_action",
-        {
-            "p_action": "restore",
-            "p_target": a["id"],
-            "p_note": "Khôi phục sau kiểm thử",
-        },
-    )
+    # Legacy suspended accounts remain denied operational reads, with recovery retained.
+    with psycopg.connect(DB) as db:
+        db.execute("update profiles set suspended=true where id=%s", (a["id"],))
+    try:
+        assert read(a, "reports") == []
+        rpc(a, "save_report", {"p_id": str(uuid.uuid4()), "p_kind": "LOST", "p_title": "Tin bị chặn", "p_description": "Mô tả đủ dài cho tài khoản bị khóa.", "p_category": "bags", "p_area": "Đà Nẵng", "p_occurred_at": datetime.now(UTC).isoformat()}, ok=False)
+        assert rpc(a, "my_accountability")["suspended"]
+    finally:
+        rpc(admin, "admin_action", {"p_action": "restore", "p_target": a["id"], "p_note": "Khôi phục khóa cũ sau khi kiểm thử"})
 
 
 def test_media_limits_and_private_evidence(users):
