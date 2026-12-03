@@ -44,3 +44,28 @@ Final complete browser regression run: **9 passed (53.8s)**, including all accou
 
 ### T004 convergence
 Reassessed the corrected 8 FRs, 8 acceptance scenarios, 4 success criteria, 6 amended plan obligations, all 5 constitution principles and all 4 tasks as a corrective chain. Findings: **0 missing / 0 partial / 0 contradicts / 0 unrequested** (no severity findings); outcome **converged**. No tasks appended; convergence leaves the completed tasks file unchanged. No extension hooks registered. The current implementation/evidence, rather than superseded T001/T003 code assumptions, defines completion.
+
+## T005 — chore/007-system-roundtrip (2026-12-03)
+
+The earlier browser coverage split the normal journey and sanctions journey; the latter seeded its claim/meeting through RPC fixtures. SC-005 now verifies one continuous system loop in `tests/e2e/system-roundtrip.spec.ts`, using the same claim and linked LOST/FOUND reports throughout:
+
+1. Two disposable users log in and publish reports in Đà Nẵng, submit private ownership evidence and link their reports; holder approves.
+2. Both users exchange messages showing account names, propose/accept an appointment, and holder completes immediately without recipient confirmation.
+3. Recipient follows the delivery notification to that exact claim and reports nonreceipt. Both reports stay returned, claim stays completed, and the holder remains unrestricted without a sanction.
+4. Both submit statements. Admin sees the statements and delivery/appointment facts, without private chat or ownership evidence; records findings/reason, previews and saves a reopening with seven-day suspension after attesting to both parties' response opportunity.
+5. The original claim becomes approved, both reports become open, the old appointment is canceled and current handover metadata clears. The first holder-confirmed delivery event, actor and time remain in history.
+6. Suspended holder opens Account and appeals. Admin records a revocation reason; holder sees the revoked decision and regains operational access.
+7. Both resume chat on the same claim, propose/accept a fresh appointment, and holder completes again. The claim and both reports close; the new meeting differs from the canceled one, both delivery events remain, the sanction is revoked and the account is active.
+
+All business mutations above use browser UI in three isolated sessions. Only disposable confirmed Auth identities use privileged fixture setup; status/history assertions use read-only participant RPC/REST. Retained demo identities were not sanctioned. Existing Supabase/API/Web services were reused without reset, migration, application change or dependency addition.
+
+- Focused scenario: **1 passed (27.1s)**. Initial run reached admin review but timed out on a test selector: the default selected button is “Đã chọn: Mở lại yêu cầu”. Corrected the selector; no product fix was needed.
+- Complete browser suite: **10 passed (1.4m)**; the new loop passed again (30.1s), alongside account-role, sanctions/retry, private chat/meeting/outsider, session, photo retry/edit/archive and AI-outage regressions. No browser page errors in the integrated loop.
+- `npm run typecheck`: **PASS**. The new test also passes standalone strict TypeScript with Node types explicitly enabled. An initial standalone invocation omitted Node types; corrected the command without adding packages.
+- `CI=1 npm run lint -w apps/mobile`: **0 errors / 9 existing warnings**. Focused Prettier and `git diff --check`: **PASS**.
+- Evidence: `artifacts/system-roundtrip-focused-pass.log`, `artifacts/system-roundtrip-all-e2e-pass.log`, `artifacts/browser-results.json`, `artifacts/system-roundtrip-evidence.json` (record IDs, delivery history and final state), and inspected `artifacts/system-roundtrip-completed.png`. These remain ignored and contain no exported credentials.
+
+This task adds tests/docs only. The separate DB/backend suites were **not rerun**; their 32/12 results above belong to T004. Current browser tests exercised the retained local Supabase database at 56321/56322, API 8008 and Expo Web 8081. No native/device, hosted/Cloud, external enforcement or new AI-quality acceptance. T005 is stacked on T004 `e5e206a`; main remains `82c4616`. No push, merge or deployment.
+
+### T005 convergence
+Checked the current 8 FRs, 8 story acceptance scenarios, 5 success criteria, 7 plan obligations, all 5 tasks as a corrective chain and all 5 constitution principles against source and the evidence above. Findings: **0 missing / 0 partial / 0 contradicts / 0 unrequested**, no severity findings. Outcome: **converged**; no tasks appended and tasks.md unchanged during convergence. No extension hooks registered. All five task checkboxes are complete; no further implementation pass is required for this local scope.

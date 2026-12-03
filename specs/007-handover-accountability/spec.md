@@ -1,8 +1,8 @@
 # Feature Specification: Holder-confirmed handover and reviewed account sanctions
 
-**Feature Branch**: `fix/007-holder-delivery-completion` (T004; earlier stacked task branches in tasks.md)
+**Feature Branch**: `chore/007-system-roundtrip` (T005; earlier stacked task branches in tasks.md)
 **Created**: 2026-12-03
-**Status**: T004 implemented; local acceptance recorded in evidence.md
+**Status**: T001–T005 complete; current local acceptance recorded in evidence.md
 **Input**: Implement the handover operation and account sanctions discussed in this chat for LostLink across Da Nang; one named branch per task, switch before editing.
 
 ## User Scenarios & Testing
@@ -49,6 +49,7 @@ Handover record, handover event, dispute case, participant statement, account sa
 - **SC-002**: One holder action completes both linked reports and notifies the recipient without recipient confirmation or a code.
 - **SC-003**: A reported user remains unrestricted until a reasoned admin decision; enforced restrictions, suspension, expiry and appeal paths continue to pass integration checks.
 - **SC-004**: Browser verification covers holder/recipient/admin, immediate completion, recipient notification/report and reviewed sanctions; no horizontal overflow at 375px or landscape.
+- **SC-005**: A single browser scenario uses the same claim and linked LOST/FOUND reports from publication, private evidence, approval, named two-way chat and accepted appointment through holder completion, notification/nonreceipt reporting, both statements, admin reopening with reviewed suspension, appeal/revocation, a fresh accepted appointment and a second completion. Inventory and preserved history agree at each transition; all business actions use the UI with isolated synthetic participants.
 
 ## Assumptions and scope
 An approved FOUND report's owner is the holder; claimant is the recipient. Accepted appointments remain required, as in the existing coordination flow. Email verification is the existing identity baseline, not government identity verification. This implements the user-described delivery-service pattern, not a claim about every current GrabFood policy. Seven-day sanctions remain documented product defaults. No codes, automatic no-show detection, fines, city authority integration, monetary deposits or production deployment. Admin findings are a human judgment; the system records them but cannot establish real-world truth.

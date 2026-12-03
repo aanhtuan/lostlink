@@ -84,3 +84,16 @@ Migration 013 đã áp dụng local bằng migration up, không reset; các API 
 - 375×812 và 844×390 không tràn ngang; ảnh đã xem trong `artifacts/holder-delivery-375.png` và `artifacts/holder-delivery-844.png` (bị Git bỏ qua). Chưa kiểm thử native/thiết bị thật hoặc Cloud trong task này.
 
 Nhánh riêng T004: `fix/007-holder-delivery-completion`, dựa trên T003 `90314fd`. `main` vẫn `82c4616`; chưa push/merge/deploy. Xem [bằng chứng hiện tại](../specs/007-handover-accountability/evidence.md).
+
+## T005: Một vòng hệ thống trên cùng yêu cầu — 2026-12-03
+
+Đã thêm bài `tests/e2e/system-roundtrip.spec.ts`, chạy toàn bộ thao tác nghiệp vụ qua giao diện với hai người dùng thử và admin: đăng hai tin mất/nhặt → gửi bằng chứng riêng, liên kết tin → chấp thuận → chat có tên tài khoản → đồng ý lịch hẹn → người giao xác nhận hoàn tất → người nhận mở thông báo và báo chưa nhận → cả hai giải trình → admin xét, mở lại yêu cầu và đình chỉ có căn cứ → người bị đình chỉ khiếu nại → admin thu hồi → hai bên chat, đồng ý lịch mới và giao trả lại thành công. Toàn bộ vòng dùng cùng một yêu cầu và hai tin ban đầu.
+
+Kiểm tra dữ liệu xác nhận: báo cáo đơn thuần không tự phạt/mở lại đồ; admin mở lại thì hủy lịch cũ, xóa trạng thái bàn giao hiện tại và giữ lịch sử; sau thu hồi tài khoản hoạt động lại; lần giao sau cần lịch mới được đồng ý, đóng cả hai tin và giữ cả hai sự kiện giao đồ. Admin không được xem bằng chứng sở hữu hoặc chat riêng.
+
+- Bài trọn vòng riêng: **1 passed (27.1s)**; chạy lại trong toàn bộ bộ trình duyệt: **10 passed (1.4m)**.
+- TypeScript của app và bài test: **PASS**; lint **0 lỗi / 9 cảnh báo cũ**; Prettier và diff check **PASS**.
+- Lượt đầu sửa selector trong bài test vì nút mở lại đang được chọn sẵn; không cần sửa sản phẩm. Chỉ thêm test/tài liệu, không đổi schema hay reset dữ liệu.
+- Bằng chứng local: `artifacts/system-roundtrip-evidence.json`, `artifacts/system-roundtrip-completed.png` và các log `system-roundtrip-*` (Git bỏ qua). Chi tiết tại [007 evidence](../specs/007-handover-accountability/evidence.md).
+
+Nhánh T005 `chore/007-system-roundtrip`, dựa trên T004 `e5e206a`. `main` vẫn `82c4616`; chưa push/merge/deploy. Chưa kiểm thử native/thiết bị thật hoặc Cloud. Không chạy lại bộ DB/backend riêng trong task chỉ bổ sung kiểm thử này; kết quả 32/12 ở trên là của T004.
