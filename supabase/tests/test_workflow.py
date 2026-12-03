@@ -246,49 +246,27 @@ def test_claim_participant_names_are_private(users):
             db.execute("update profiles set suspended=false where id=%s", (claimant["id"],))
 
 
-def test_two_independent_confirmations(users):
-    owner, a, b, _ = users
-    found, lost, c = approved(users)
-    rpc(a, "confirm_return", {"p_claim_id": c}, ok=False)
+def test_legacy_confirmations_cannot_bypass_handover(users):
+    owner, a, *_ = users
+    _, _, c = approved(users)
     meeting(users, c)
-    rpc(b, "confirm_return", {"p_claim_id": c}, ok=False)
-    assert rpc(a, "confirm_return", {"p_claim_id": c}) is False
-    assert rpc(a, "confirm_return", {"p_claim_id": c}) is False
-    assert read(owner, "reports", f"&id=eq.{found}")[0]["status"] == "open"
-    assert rpc(owner, "confirm_return", {"p_claim_id": c}) is True
-    assert rpc(a, "confirm_return", {"p_claim_id": c}) is True
-    assert read(owner, "reports", f"&id=eq.{found}")[0]["status"] == "returned"
-    assert read(a, "reports", f"&id=eq.{lost}")[0]["status"] == "returned"
+    rpc(a, "confirm_return", {"p_claim_id": c}, ok=False)
+    rpc(owner, "confirm_return", {"p_claim_id": c}, ok=False)
+    assert read(a, "claims", f"&id=eq.{c}")[0]["status"] == "approved"
 
 
-def test_cancel_and_dispute_clear_confirmations(users):
-    owner, a, _, admin = users
+def test_cancel_and_dispute_clear_codes(users):
+    owner, a, _, _admin = users
     _, _, c = approved(users)
     m = meeting(users, c)
-    rpc(a, "confirm_return", {"p_claim_id": c})
+    rpc(a, "issue_handover_code", {"p_claim_id": c})
     rpc(owner, "answer_meeting", {"p_meeting_id": m, "p_accept": False})
-    assert read(a, "return_confirmations", f"&claim_id=eq.{c}") == []
+    assert rpc(a, "handover_status", {"p_claim_id": c})["expires_at"] is None
     meeting(users, c)
-    rpc(a, "confirm_return", {"p_claim_id": c})
-    rpc(
-        owner,
-        "dispute_claim",
-        {"p_claim_id": c, "p_reason": "Cần xem xét lại bằng chứng sở hữu."},
-    )
-    rpc(a, "confirm_return", {"p_claim_id": c}, ok=False)
-    assert read(a, "return_confirmations", f"&claim_id=eq.{c}") == []
-    rpc(
-        admin,
-        "admin_action",
-        {
-            "p_action": "resolve_reopen",
-            "p_target": c,
-            "p_note": "Đã kiểm tra và cho hai bên xác minh lại",
-        },
-    )
-    assert read(a, "claims", f"&id=eq.{c}")[0]["status"] == "approved"
-    assert read(a, "meetings", f"&claim_id=eq.{c}&status=eq.accepted") == []
-    assert read(admin, "audit_log", f"&target=eq.{c}")
+    rpc(a, "issue_handover_code", {"p_claim_id": c})
+    rpc(owner, "dispute_claim", {"p_claim_id": c, "p_reason": "Cần xem xét lại bằng chứng sở hữu."})
+    rpc(a, "issue_handover_code", {"p_claim_id": c}, ok=False)
+    assert rpc(a, "handover_status", {"p_claim_id": c})["expires_at"] is None
 
 
 def test_worker_revision_guard_and_access(users):
@@ -441,7 +419,7 @@ def test_current_embedding_and_semantic_search(users):
     assert rid not in [r["id"] for r in rows]
 
 
-def test_meeting_retry_does_not_clear_confirmation(users):
+def test_meeting_retry_does_not_invalidate_handover(users):
     owner, a, *_ = users
     _, _, c = approved(users)
     args = {
@@ -452,9 +430,9 @@ def test_meeting_retry_does_not_clear_confirmation(users):
     }
     m = rpc(owner, "propose_meeting", args)
     rpc(a, "answer_meeting", {"p_meeting_id": m, "p_accept": True})
-    rpc(a, "confirm_return", {"p_claim_id": c})
+    code = rpc(a, "issue_handover_code", {"p_claim_id": c})["code"]
     assert rpc(owner, "propose_meeting", args) == m
-    assert len(read(a, "return_confirmations", f"&claim_id=eq.{c}")) == 1
+    assert rpc(owner, "verify_handover_code", {"p_claim_id": c, "p_code": code})["ok"]
 
 
 def test_live_pretrained_search(users):

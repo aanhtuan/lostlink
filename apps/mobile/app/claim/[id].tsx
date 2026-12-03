@@ -12,6 +12,7 @@ import {
   type Report,
 } from "../../src/client";
 import { useSession } from "../../src/session";
+import { Handover } from "../../src/Handover";
 import { Icon } from "../../src/icons";
 import { colors, radius, space } from "../../src/theme";
 import {
@@ -58,7 +59,6 @@ function Content({ id }: { id: string }) {
     [photos, setPhotos] = useState<Media[]>([]),
     [messages, setMessages] = useState<Message[]>([]),
     [meeting, setMeeting] = useState<Meeting | null>(null),
-    [confirmations, setConfirmations] = useState<string[]>([]),
     [body, setBody] = useState(""),
     [place, setPlace] = useState(""),
     [time, setTime] = useState(""),
@@ -120,14 +120,6 @@ function Content({ id }: { id: string }) {
           .limit(1)
           .maybeSingle(),
       ),
-    );
-    setConfirmations(
-      unwrap(
-        await supabase
-          .from("return_confirmations")
-          .select("user_id")
-          .eq("claim_id", id),
-      ).map((r) => r.user_id),
     );
   }
   useFocusEffect(
@@ -481,35 +473,20 @@ function Content({ id }: { id: string }) {
           </>
         )}
       </Card>
-      {approved && (
+      <Handover
+        key={`${id}:${meeting?.id}:${meeting?.status}:${claim.status}`}
+        claimId={id}
+        claimStatus={claim.status}
+        owner={owner}
+        meetingId={meeting?.id}
+        accepted={meeting?.status === "accepted"}
+        onChange={load}
+      />
+      {["approved", "completed"].includes(claim.status) && (
         <>
           <Card>
             <Text accessibilityRole="header" style={styles.h2}>
-              Xác nhận giao trả
-            </Text>
-            <Text style={styles.text}>
-              {confirmations.length}/2 bên đã xác nhận. Chỉ bấm sau khi thực sự
-              giao / nhận đồ.
-            </Text>
-            <Button
-              title={
-                confirmations.includes(session!.user.id)
-                  ? `Bạn đã xác nhận, đang chờ ${nameOf(otherId)}`
-                  : "Tôi đã giao / nhận đồ"
-              }
-              disabled={
-                a.busy ||
-                meeting?.status !== "accepted" ||
-                confirmations.includes(session!.user.id)
-              }
-              onPress={() =>
-                a.run(() => change("confirm_return", { p_claim_id: id }))
-              }
-            />
-          </Card>
-          <Card>
-            <Text accessibilityRole="header" style={styles.h2}>
-              Cần quản trị viên hỗ trợ?
+              Báo cáo vấn đề bàn giao
             </Text>
             <Field
               label="Nội dung tranh chấp"
@@ -519,7 +496,11 @@ function Content({ id }: { id: string }) {
               maxLength={2000}
             />
             <Button
-              title="Mở tranh chấp và dừng hoàn tất"
+              title={
+                owner
+                  ? "Báo cáo vấn đề giao trả"
+                  : "Tôi chưa nhận được đồ / Báo cáo vấn đề"
+              }
               secondary
               disabled={a.busy || reason.trim().length < 10}
               onPress={() =>
@@ -545,7 +526,8 @@ function Content({ id }: { id: string }) {
             Đồ vật đã trở về ✓
           </Text>
           <Text style={styles.text}>
-            Cả hai bên đã xác nhận độc lập. Cảm ơn bạn đã kết nối qua LostLink.
+            Lịch sử bàn giao được lưu lại. Nếu có vấn đề, bạn vẫn có thể báo cáo
+            để được xem xét.
           </Text>
         </Card>
       )}
