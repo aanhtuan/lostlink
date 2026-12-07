@@ -27,3 +27,9 @@ No decorative animation or moving content. Web/native reduced-motion and text-sc
 Messages show the sender's account name, with “(bạn)” on the current user's messages. Own messages align right on the soft green surface; received messages align left on the page-colored surface. Names wrap with message content. Only the two participants may fetch these names through the scoped claim RPC.
 
 Meeting coordination lives inside the conversation. A calendar action opens a labelled inline form; the latest proposal is a compact meeting card with proposer, place, local time, status and available actions. Cancellation stays visible. Use existing shared controls and semantic colors; keep failed drafts available for retry and close the form after successful submission.
+
+## Handover and account review
+
+After an accepted appointment, only the holder sees “Xác nhận đã giao đồ”. This immediately completes the return and notifies the recipient, without a code or recipient confirmation. The recipient can open the notification and report nonreceipt. Use neutral completion wording, not a claim of independent proof. Keep the action available after a failed request and show its error inline; complaints remain available after completion.
+
+Account explains the policy, sanctions and appeals, including during suspension. Case records disclose both participants' statements and appointment/handover facts without private chat or ownership evidence. Admin decisions require findings and a reason, with a preview before saving; sanctions additionally require confirmation that both parties had a chance to respond. Show duration and review results in text, not color alone.

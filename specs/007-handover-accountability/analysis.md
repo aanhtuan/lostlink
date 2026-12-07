@@ -1,0 +1,7 @@
+# Cross-artifact analysis (pre-implementation)
+
+2026-12-03: reviewed spec, plan, data-model, contracts and tasks without mutating requirements. FR-001–003 -> T001; FR-004–006 -> T002; FR-007–008/SC-001–004 -> T003 plus implementation tests. Every constrained entity field is cited by its implementing task. No unresolved clarification, missing task coverage or constitution conflict. Existing 003 two-confirmation flow is explicitly superseded for future completion; historical data is preserved. No extension hooks registered.
+
+T004 pre-implementation amendment: FR-001–003, FR-007–008 and SC-001–004 map to T004; FR-004–006 retain T002 implementation plus regression checks in T004. The current spec/plan/data-model/API all describe immediate holder completion. Required delivered_at and actor/time event fields have explicit task coverage. No unresolved clarification, missing requirement or constitution conflict. The old T001/T003 descriptions are retained as history and explicitly superseded. No extension hooks registered.
+
+T005 pre-implementation amendment: 13 FR/SC requirements, 5 tasks, 100% mapped. SC-005 maps to the single-record UI acceptance in T005; FR-001–008/SC-001–004 retain the current T002/T004 implementation and regressions. No new constrained fields, product behavior, ambiguity, duplication, unmapped task or constitution conflict. Checklist requirements.md: 8/8 checked, unchanged. Findings: 0. No extension hooks registered; proceed with the defined test/docs task.

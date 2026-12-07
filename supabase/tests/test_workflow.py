@@ -87,7 +87,7 @@ def users():
             body={"email": email, "password": password},
         )
         assert logged.is_success, logged.text
-        output.append({"id": created.json()["id"], "token": logged.json()["access_token"]})
+        output.append(FixtureIdentity({"id": created.json()["id"], "token": logged.json()["access_token"]}))
     with psycopg.connect(DB, autocommit=True) as db:
         db.execute("insert into public.admins(user_id) values(%s)", (output[3]["id"],))
     return output
@@ -246,49 +246,25 @@ def test_claim_participant_names_are_private(users):
             db.execute("update profiles set suspended=false where id=%s", (claimant["id"],))
 
 
-def test_two_independent_confirmations(users):
-    owner, a, b, _ = users
-    found, lost, c = approved(users)
-    rpc(a, "confirm_return", {"p_claim_id": c}, ok=False)
+def test_legacy_confirmations_cannot_bypass_handover(users):
+    owner, a, *_ = users
+    _, _, c = approved(users)
     meeting(users, c)
-    rpc(b, "confirm_return", {"p_claim_id": c}, ok=False)
-    assert rpc(a, "confirm_return", {"p_claim_id": c}) is False
-    assert rpc(a, "confirm_return", {"p_claim_id": c}) is False
-    assert read(owner, "reports", f"&id=eq.{found}")[0]["status"] == "open"
-    assert rpc(owner, "confirm_return", {"p_claim_id": c}) is True
-    assert rpc(a, "confirm_return", {"p_claim_id": c}) is True
-    assert read(owner, "reports", f"&id=eq.{found}")[0]["status"] == "returned"
-    assert read(a, "reports", f"&id=eq.{lost}")[0]["status"] == "returned"
+    rpc(a, "confirm_return", {"p_claim_id": c}, ok=False)
+    rpc(owner, "confirm_return", {"p_claim_id": c}, ok=False)
+    assert read(a, "claims", f"&id=eq.{c}")[0]["status"] == "approved"
 
 
-def test_cancel_and_dispute_clear_confirmations(users):
-    owner, a, _, admin = users
+def test_cancel_and_dispute_block_delivery(users):
+    owner, a, _, _admin = users
     _, _, c = approved(users)
     m = meeting(users, c)
-    rpc(a, "confirm_return", {"p_claim_id": c})
     rpc(owner, "answer_meeting", {"p_meeting_id": m, "p_accept": False})
-    assert read(a, "return_confirmations", f"&claim_id=eq.{c}") == []
+    rpc(owner, "complete_handover", {"p_claim_id": c}, ok=False)
     meeting(users, c)
-    rpc(a, "confirm_return", {"p_claim_id": c})
-    rpc(
-        owner,
-        "dispute_claim",
-        {"p_claim_id": c, "p_reason": "Cần xem xét lại bằng chứng sở hữu."},
-    )
-    rpc(a, "confirm_return", {"p_claim_id": c}, ok=False)
-    assert read(a, "return_confirmations", f"&claim_id=eq.{c}") == []
-    rpc(
-        admin,
-        "admin_action",
-        {
-            "p_action": "resolve_reopen",
-            "p_target": c,
-            "p_note": "Đã kiểm tra và cho hai bên xác minh lại",
-        },
-    )
-    assert read(a, "claims", f"&id=eq.{c}")[0]["status"] == "approved"
-    assert read(a, "meetings", f"&claim_id=eq.{c}&status=eq.accepted") == []
-    assert read(admin, "audit_log", f"&target=eq.{c}")
+    rpc(owner, "dispute_claim", {"p_claim_id": c, "p_reason": "Cần xem xét lại bằng chứng sở hữu."})
+    rpc(owner, "complete_handover", {"p_claim_id": c}, ok=False)
+    assert rpc(a, "handover_status", {"p_claim_id": c}) is None
 
 
 def test_worker_revision_guard_and_access(users):
@@ -350,29 +326,18 @@ def test_suspend_and_hidden_report(users):
     rpc(
         admin,
         "admin_action",
-        {"p_action": "suspend", "p_target": a["id"], "p_note": "Thử khóa tài khoản"},
-    )
-    assert read(a, "reports") == []
-    rpc(
-        a,
-        "submit_claim",
-        {
-            "p_report_id": found,
-            "p_evidence": "test private evidence",
-            "p_lost_report_id": None,
-            "p_request_id": str(uuid.uuid4()),
-        },
+        {"p_action": "suspend", "p_target": a["id"], "p_note": "Thử khóa tài khoản không có hồ sơ"},
         ok=False,
     )
-    rpc(
-        admin,
-        "admin_action",
-        {
-            "p_action": "restore",
-            "p_target": a["id"],
-            "p_note": "Khôi phục sau kiểm thử",
-        },
-    )
+    # Legacy suspended accounts remain denied operational reads, with recovery retained.
+    with psycopg.connect(DB) as db:
+        db.execute("update profiles set suspended=true where id=%s", (a["id"],))
+    try:
+        assert read(a, "reports") == []
+        rpc(a, "save_report", {"p_id": str(uuid.uuid4()), "p_kind": "LOST", "p_title": "Tin bị chặn", "p_description": "Mô tả đủ dài cho tài khoản bị khóa.", "p_category": "bags", "p_area": "Đà Nẵng", "p_occurred_at": datetime.now(UTC).isoformat()}, ok=False)
+        assert rpc(a, "my_accountability")["suspended"]
+    finally:
+        rpc(admin, "admin_action", {"p_action": "restore", "p_target": a["id"], "p_note": "Khôi phục khóa cũ sau khi kiểm thử"})
 
 
 def test_media_limits_and_private_evidence(users):
@@ -441,7 +406,7 @@ def test_current_embedding_and_semantic_search(users):
     assert rid not in [r["id"] for r in rows]
 
 
-def test_meeting_retry_does_not_clear_confirmation(users):
+def test_meeting_retry_does_not_invalidate_handover(users):
     owner, a, *_ = users
     _, _, c = approved(users)
     args = {
@@ -452,9 +417,9 @@ def test_meeting_retry_does_not_clear_confirmation(users):
     }
     m = rpc(owner, "propose_meeting", args)
     rpc(a, "answer_meeting", {"p_meeting_id": m, "p_accept": True})
-    rpc(a, "confirm_return", {"p_claim_id": c})
     assert rpc(owner, "propose_meeting", args) == m
-    assert len(read(a, "return_confirmations", f"&claim_id=eq.{c}")) == 1
+    assert read(a, "meetings", f"&id=eq.{m}")[0]["status"] == "accepted"
+    assert rpc(owner, "complete_handover", {"p_claim_id": c}) is True
 
 
 def test_live_pretrained_search(users):

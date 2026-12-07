@@ -83,6 +83,10 @@ Tạo tài khoản bình thường và xác thực email trước. Người vậ
 insert into public.admins(user_id) values ('UUID-CUA-QUAN-TRI');
 ```
 
-Người dùng không thể tự cấp quyền. Admin chỉ đọc metadata yêu cầu; bằng chứng vẫn chỉ hai bên đọc. Trang Web `/admin` cho phép xử lý báo cáo, ẩn tin, khóa tài khoản, xử lý tranh chấp và xem nhật ký. Admin không thể xác nhận thay hai bên.
+Người dùng không thể tự cấp quyền. Admin chỉ đọc metadata yêu cầu; bằng chứng vẫn chỉ hai bên đọc. Trang Web `/admin` xử lý báo cáo, ẩn tin và mở hồ sơ bàn giao. Chế tài mới cần căn cứ, lý do, tài khoản thuộc hồ sơ và xác nhận cơ hội giải trình của hai bên; xem lại trước khi lưu. Cảnh cáo hoặc hạn chế yêu cầu/đình chỉ 7 ngày, có khiếu nại và thu hồi. Admin không xác nhận đã giao thay người dùng. Khôi phục khóa cũ chỉ xử lý `profiles.suspended`, không thu hồi chế tài mới; dùng mục quyết định/khiếu nại để thu hồi. Người bị đình chỉ vẫn truy cập Tài khoản để xem hồ sơ và khiếu nại.
 
 Cờ `LOSTLINK_LOCAL_ANDROID=1` chỉ bật HTTP cho APK demo local/emulator. Build endpoint HTTPS không đặt cờ này; mặc định cleartext bị chặn. Ứng dụng ảnh không yêu cầu quyền microphone/overlay.
+
+## Cập nhật xác nhận đã giao (2026-12-03, T004)
+
+Giữ dữ liệu local, chạy `npx supabase migration up --local` để áp dụng migrations 011–013; không reset. Migration 013 thay luồng mã bằng `complete_handover`: chỉ người giao, yêu cầu được duyệt và có lịch đã đồng ý, không tranh chấp đang mở, mới được xác nhận. Xác nhận hoàn tất ngay, đóng cả tin mất/nhặt và gửi thông báo hướng dẫn báo chưa nhận được đồ. Người nhận không cần mã hoặc bấm đồng ý. Các API tạo/nhập mã và báo đã giao chưa xác thực cũ ngừng hoạt động; client cũ cần tải lại trang. Dữ liệu giao trả đã hoàn tất và sự kiện lịch sử được giữ nguyên. Báo cáo sau hoàn tất không tự mở lại đồ hoặc áp dụng chế tài.

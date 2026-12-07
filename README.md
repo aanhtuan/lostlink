@@ -9,11 +9,15 @@
 - Tài khoản email, xác thực/khôi phục mật khẩu và khôi phục phiên.
 - Đăng/sửa/lưu trữ tin mất/nhặt, tối đa ba ảnh, tìm từ khóa/bộ lọc.
 - AI nền với queue có lease/retry/version, tìm kiếm ảnh/văn bản và tối đa năm gợi ý đối ứng.
-- Bằng chứng riêng, duyệt yêu cầu nguyên tử, chat, hẹn gặp/hủy, hai phía xác nhận giao trả, tranh chấp.
-- Thông báo trong app, quản trị Web, ẩn tin/khóa tài khoản và nhật ký quản trị.
+- Bằng chứng riêng, duyệt yêu cầu nguyên tử, chat, hẹn gặp/hủy, người giao xác nhận hoàn tất và người nhận báo chưa nhận được đồ.
+- Thông báo trong app, quản trị Web, ẩn tin, hồ sơ giải trình, chế tài có xét duyệt, khiếu nại và nhật ký quản trị.
 - Chuẩn hóa ảnh/xóa EXIF, private Storage, RLS, kiểm thử phân quyền và cạnh tranh đồng thời.
 
 AI gợi ý tin liên quan, không chứng minh quyền sở hữu. Không chatbot, thanh toán, tiền thưởng, giao hàng, bản đồ trực tiếp, push, offline sync hoặc phát hành cửa hàng.
+
+## Bàn giao và trách nhiệm tài khoản
+
+Sau khi đưa đồ, người giao bấm “Xác nhận đã giao đồ” thì hệ thống hoàn tất ngay và thông báo cho người nhận. Không cần mã hay người nhận bấm xác nhận. Nếu chưa nhận được đồ, người nhận mở yêu cầu từ thông báo để báo cáo. Hai bên vẫn báo cáo được sau khi giao trả. Quản trị viên xem hồ sơ, ghi căn cứ/lý do và xác nhận đã cho hai bên cơ hội giải trình trước khi cảnh cáo, hạn chế yêu cầu nhận đồ hoặc đình chỉ 7 ngày. Người bị xử lý vẫn xem hồ sơ và khiếu nại khi bị đình chỉ. Không tự động phạt vì số báo cáo hay im lặng; không phạt tiền hoặc giả định quyền cưỡng chế ngoài đời. [Đặc tả và task/nhánh](specs/007-handover-accountability/tasks.md).
 
 ## Chạy nhanh
 

@@ -53,3 +53,47 @@ Ngày 2026-11-30, nhánh `feature/lostlink-mvp`: kiểm tra lại toàn bộ b�
 - Đã kiểm tra file chuẩn bị công bố: không chứa service key hay mật khẩu demo local; `accound.md`, `.env`, `artifacts/`, model, thư viện và build sinh tự động được Git bỏ qua.
 
 Cơ chế mã bàn giao, chế tài mới và hợp tác đơn vị tại Đà Nẵng đang ở mức thảo luận, chưa triển khai. Luồng hiện tại vẫn yêu cầu hai bên xác nhận giao trả. Những kiểm tra local này không thay thế GitHub Actions hoặc nghiệm thu Cloud/thiết bị thật.
+
+## Mã bàn giao và chế tài có xét duyệt — 2026-12-03
+
+Phần này thay thế mô tả luồng xác nhận trong các kết quả lịch sử phía trên. Đã triển khai mã bàn giao một lần, báo đã giao chưa xác thực, giải trình hai bên, quyết định quản trị có căn cứ và khiếu nại ngay cả khi tài khoản bị đình chỉ. Không có tích hợp cơ quan/đối tác Đà Nẵng hoặc chế tài pháp luật.
+
+| Kiểm tra | Kết quả local |
+|---|---|
+| Supabase integration | **31 passed**; quyền riêng tư, mã/hết hạn/cooldown, hủy lịch, retry/concurrency, chế tài/hết hiệu lực/khiếu nại, hồi quy |
+| Backend unit/API/media/evaluation | **12 passed**; còn cảnh báo chuyển đổi httpx của Starlette |
+| Browser E2E | **9 passed**; gồm hai phía và admin, đình chỉ → khiếu nại → thu hồi, nhập sai → nhập đúng, báo cáo sau hoàn tất |
+| TypeScript / Ruff / Web export | **PASS** |
+| Mobile lint | **0 lỗi**, 9 cảnh báo dependency hook có sẵn |
+| Responsive | **PASS** trong các ca mới tại 375×812 và 844×390; không tràn ngang |
+
+Migrations 011/012 áp dụng bằng migration up trên Supabase local, không reset dữ liệu. Nhánh theo task: `feature/007-handover-code` → `feature/007-reviewed-sanctions` → `chore/007-handover-verification`; có commit local riêng. `main` giữ nguyên `82c4616`; chưa push, merge, chạy GitHub Actions hoặc deploy trong lần này.
+
+Ảnh tại `artifacts/accountability-375.png`, `artifacts/accountability-844.png`, `artifacts/handover-completed-report.png` (bị Git bỏ qua). Không nghiệm thu native/thiết bị thật, text scaling, screen reader hay Cloud trong lần này. Thời hạn mã/cooldown 10 phút và hạn chế/đình chỉ 7 ngày là mặc định sản phẩm có thể điều chỉnh. Bằng chứng và phạm vi: [007 handover accountability](../specs/007-handover-accountability/evidence.md).
+
+## T004: Người giao xác nhận hoàn tất ngay — 2026-12-03
+
+Theo yêu cầu sửa của người dùng, phần này thay thế luồng mã 6 số trong các kết quả T001–T003 phía trên. Đã bỏ tạo/nhập mã, thời hạn và cooldown khỏi luồng đang dùng. Sau lịch hẹn được đồng ý, người giao bấm “Xác nhận đã giao đồ” thì hệ thống hoàn tất ngay, đóng cả tin mất/nhặt và gửi thông báo. Người nhận không cần xác nhận; nếu chưa nhận được, mở thông báo → Xem cập nhật → báo cáo để admin xét. Chế tài, giải trình và khiếu nại vẫn giữ nguyên.
+
+Migration 013 đã áp dụng local bằng migration up, không reset; các API mã/báo chưa xác thực cũ bị ngừng, lịch sử đã hoàn tất được giữ nguyên. Hoàn tất chỉ ghi một sự kiện có người thực hiện/thời điểm; gửi lặp không tạo thêm thông báo. Báo cáo sau hoàn tất không tự mở lại đồ hoặc tự áp dụng chế tài.
+
+- Supabase local: **32 passed**, gồm phân quyền, điều kiện lịch/trạng thái, đóng hai tin, retry/concurrency, thông báo/báo chưa nhận, dữ liệu cũ và hồi quy chế tài.
+- Backend: **12 passed**, còn cảnh báo httpx/Starlette có sẵn.
+- Toàn bộ trình duyệt: **9 passed (53.8s)**, gồm hai luồng mới và các hồi quy tài khoản/chat/lịch hẹn/upload/phiên/AI outage. Người giao bị đình chỉ vẫn khiếu nại được và admin thu hồi được; thông báo dẫn về đúng yêu cầu, lỗi mạng cho phép thử lại, không còn bước mã.
+- TypeScript, Ruff, Web export, Prettier và diff check: **PASS**. Lint: **0 lỗi / 9 cảnh báo cũ**.
+- 375×812 và 844×390 không tràn ngang; ảnh đã xem trong `artifacts/holder-delivery-375.png` và `artifacts/holder-delivery-844.png` (bị Git bỏ qua). Chưa kiểm thử native/thiết bị thật hoặc Cloud trong task này.
+
+Nhánh riêng T004: `fix/007-holder-delivery-completion`, dựa trên T003 `90314fd`. `main` vẫn `82c4616`; chưa push/merge/deploy. Xem [bằng chứng hiện tại](../specs/007-handover-accountability/evidence.md).
+
+## T005: Một vòng hệ thống trên cùng yêu cầu — 2026-12-03
+
+Đã thêm bài `tests/e2e/system-roundtrip.spec.ts`, chạy toàn bộ thao tác nghiệp vụ qua giao diện với hai người dùng thử và admin: đăng hai tin mất/nhặt → gửi bằng chứng riêng, liên kết tin → chấp thuận → chat có tên tài khoản → đồng ý lịch hẹn → người giao xác nhận hoàn tất → người nhận mở thông báo và báo chưa nhận → cả hai giải trình → admin xét, mở lại yêu cầu và đình chỉ có căn cứ → người bị đình chỉ khiếu nại → admin thu hồi → hai bên chat, đồng ý lịch mới và giao trả lại thành công. Toàn bộ vòng dùng cùng một yêu cầu và hai tin ban đầu.
+
+Kiểm tra dữ liệu xác nhận: báo cáo đơn thuần không tự phạt/mở lại đồ; admin mở lại thì hủy lịch cũ, xóa trạng thái bàn giao hiện tại và giữ lịch sử; sau thu hồi tài khoản hoạt động lại; lần giao sau cần lịch mới được đồng ý, đóng cả hai tin và giữ cả hai sự kiện giao đồ. Admin không được xem bằng chứng sở hữu hoặc chat riêng.
+
+- Bài trọn vòng riêng: **1 passed (27.1s)**; chạy lại trong toàn bộ bộ trình duyệt: **10 passed (1.4m)**.
+- TypeScript của app và bài test: **PASS**; lint **0 lỗi / 9 cảnh báo cũ**; Prettier và diff check **PASS**.
+- Lượt đầu sửa selector trong bài test vì nút mở lại đang được chọn sẵn; không cần sửa sản phẩm. Chỉ thêm test/tài liệu, không đổi schema hay reset dữ liệu.
+- Bằng chứng local: `artifacts/system-roundtrip-evidence.json`, `artifacts/system-roundtrip-completed.png` và các log `system-roundtrip-*` (Git bỏ qua). Chi tiết tại [007 evidence](../specs/007-handover-accountability/evidence.md).
+
+Nhánh T005 `chore/007-system-roundtrip`, dựa trên T004 `e5e206a`. `main` vẫn `82c4616`; chưa push/merge/deploy. Chưa kiểm thử native/thiết bị thật hoặc Cloud. Không chạy lại bộ DB/backend riêng trong task chỉ bổ sung kiểm thử này; kết quả 32/12 ở trên là của T004.

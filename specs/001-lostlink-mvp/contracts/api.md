@@ -1,5 +1,5 @@
 # Contracts
-Auth: Supabase JWT verified by Auth server; unverified/suspended users denied. Errors contain safe message; no token logging.
+Auth: Supabase JWT verified by Auth server; unverified/suspended users denied operational access; verified suspended users retain own case/appeal access. Errors contain safe message; no token logging.
 
 ## Supabase RPCs
 `save_report(p_id, p_kind, p_title, p_description, p_category, p_area, p_occurred_at)` owner-only create/update, revision increment and enqueue.
@@ -9,10 +9,10 @@ Auth: Supabase JWT verified by Auth server; unverified/suspended users denied. E
 `send_message(p_claim_id,p_body,p_request_id)` approved party only, idempotent.
 `claim_participants(p_claim_id)` active claim party only; returns only the two participant IDs and display names, never email or other profile fields. Unrelated users and non-participant administrators are denied.
 `propose_meeting(p_claim_id,p_place,p_scheduled_at,p_request_id)`, `answer_meeting(p_meeting_id,p_accept)` approved parties.
-`confirm_return(p_claim_id)` requires accepted meeting; two distinct parties; idempotent.
-`dispute_claim(p_claim_id,p_reason)` approved party, freezes completion and escalates.
+`confirm_return(p_claim_id)` is disabled for new completions; retained only to reject legacy bypass attempts. `issue_handover_code`, `verify_handover_code` and `report_delivery` are also retired. `complete_handover` implements immediate holder-confirmed completion without recipient action; see [handover contracts](../../007-handover-accountability/contracts/api.md).
+`dispute_claim(p_claim_id,p_reason)` participant of approved/disputed/completed return; freezes new completion and opens review. A completed report remains returned until explicitly reopened.
 `withdraw_claim(p_claim_id)` claimant, pending/approved only; resets coordination.
-`admin_action(p_action,p_target,p_note)` admin-only hide/unhide/suspend/restore/resolve_reopen/resolve_reject; audited.
+`admin_action(p_action,p_target,p_note)` admin-only hide/unhide/legacy restore/general report closure; audited. Direct suspension and legacy claim resolution are disabled; use reviewed `review_case`, `case_record`, `submit_case_statement`, `my_accountability`, `appeal_sanction` and `resolve_sanction_appeal` from [007](../../007-handover-accountability/contracts/api.md).
 `mark_notification(p_id)` recipient-only.
 `get_suggestions(p_report_id)` authenticated current top-five, no private fields.
 
