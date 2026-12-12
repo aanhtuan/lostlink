@@ -2,34 +2,26 @@
 
 ## Intent
 
-Operate mode: find or publish a report, then privately coordinate an item's return. Use the Deep Navy & Warm Gold visual identity (no green) while preserving existing Vietnamese terminology. Light surfaces serve reading descriptions and comparing photos in varied daytime settings. The application currently declares light mode in app.json.
+Operate mode: find or publish a report, then privately coordinate an item's return. Uses a **Utilitarian Editorial Monochrome** visual system (`minimalist-ui` + `animate`), defaulting to a warm charcoal dark tone (`#0d0d0e` canvas, `#131315` cards) with an optional warm bone light theme (`#f7f6f3` canvas, `#ffffff` cards) and system sync, while preserving existing Vietnamese terminology.
 
 ## Tokens
 
-Source: src/theme.ts. Pure white `#ffffff` canvas with soft slate-mist `#f5f7fa` secondary surfaces and hairline `#e3e9f0` dividers. Deep navy `#1e3a5f` (hover `#162c49`, soft `#edf3fa`) marks primary actions and active accents; midnight navy `#0f1d30` is primary ink; `#52647a` is muted text. Warm gold (`#9a5b04` / `#c27803` dot) with a text label distinguishes lost reports, deep navy (`#1e3a5f`) with a text label distinguishes found reports; red surfaces identify errors. No invented statistics or AI ownership confidence.
+Source: `src/theme.tsx`.
+- **Dark mode (Default)**: Matte charcoal `#0d0d0e` canvas, `#131315` card surfaces, `#18181b` secondary surfaces, and `1px solid #242428` hairline borders. Primary actions use crisp off-white `#f3f3f2` with `#111113` dark ink. Muted spot accents distinguish found reports (`#132219` bg / `#65c48c` text) and lost reports (`#211c12` bg / `#e2b34c` text); `#261618` / `#e57373` marks errors.
+- **Light mode**: Warm bone `#f7f6f3` canvas, `#ffffff` cards, `#f0efeb` secondary surfaces, `1px solid #e4e3de` borders, `#141413` charcoal primary actions, and muted spot pastels (`#edf3ec` / `#346538` found, `#fbf3db` / `#956400` lost, `#fdebec` / `#9f2f2d` error).
 
-Spacing uses 4/8/12/16/24/32/48. Pill radii (`999`) for primary controls, search bar, chips and badges; `14` for text inputs; `16–18` for report photo frames and form surfaces. Interactive controls maintain accessible hit targets (`>= 40–48`). Web uses Be Vietnam Pro with system sans fallback; body 15/24, helper text 13.5/20, section headings 19/26 and page headings 30/38 (25/33 on narrow screens).
+Spacing uses `4/8/12/16/24/32/48`. Radii are sharp and architectural (no puffy pills): `4–5px` for kbd hints and compact uppercase status badges, `6px` for buttons, icon squares, avatars and filter chips, `7px` for inputs and search bar, and `10px` maximum for bento cards and containers. No heavy drop shadows. Web pairs **Newsreader** (editorial serif display headings), **Plus Jakarta Sans** (UI/body), and **JetBrains Mono** (counts, IDs, dates, shortcuts).
 
 ## Structure
 
-The primary path is floating pill search bar (keyword, area, image upload) → horizontal category icon strip & kind segmented toggle / AI search → photo-first report grid → private claim. Search suggestions never establish ownership. Category and kind filters apply immediately and remain compact so report cards appear above the fold. Image selection includes a preview and removal action. A result count describes only displayed records.
+Top utilitarian `56px` navbar features a square monogram mark `[L]`, inline underline-active navigation tabs, a primary `+ Đăng tin` button, a compact 3-way `[☀ | 🖥 | ☾]` theme switcher, and a `@handle` user badge.
 
-Discovery caps at 1328 (forms/details at 1184, narrow auth at 544); gutters are 16 on narrow screens and 32 on wide screens. Below 1040, navigation moves into a four-destination bottom bar with a safe-area container; at 1040 and above the header contains pill navigation links and a single `+ Đăng tin` action. Report cards form a borderless 4-column photo-first grid (`4:3` rounded frames with floating frosted status pills) on wide desktop, 3 columns on medium desktop, 2 columns on tablet, and 1 column on mobile; suggestions inside a detail panel use compact rows.
+Discovery caps at `1240px` and opens with an asymmetric 2-column Bento row (editorial hero card with subtle dot-matrix texture on the left; 2×2 factual displayed-record overview tiles on the right), followed by a compact search bar with `/` shortcut badge, kind tabs, `#danh-mục` topic tags, and a 2-column main split (2-column editorial report cards on the left + `THAO TÁC NHANH` sidebar on the right). Report detail, editor, and claim conversation screens use balanced 2-column desktop layouts and stack cleanly below `1040px` with a bottom navigation bar.
 
-## Controls and states
+## Controls, icons and motion
 
-Use shared Button, Field and Chips. Preserve visible labels and keyboard focus; show pressed/hover/disabled/loading states. Lucide outline icons accompany text and are decorative in the accessibility tree; controls carry the accessible name. Private thumbnails continue through the authenticated media endpoint. Missing photos use a calm cool-mist `4:3` frame with category icons and an explicit label, never fabricated photos.
+Custom thicker-stroke (`2.05px`) architectural SVG icons (`src/icons.tsx`) accompany visible labels and remain decorative in the accessibility tree. Purposeful GPU-accelerated motion (`src/motion.tsx`) uses exponential ease-out (`cubic-bezier(0.16, 1, 0.3, 1)`) for staggered `translateY(12px)` entrances (`FadeInView`), `scale(0.98)` tactile button presses (`ScalePressable`), subtle `translateY(-2px)` card hover shifts, and calm `SkeletonBox` placeholders. All animations automatically disable under `prefers-reduced-motion` / `isReduceMotionEnabled`.
 
-No decorative animation or moving content. Web/native reduced-motion and text-scaling checks are documented separately. Native camera, physical device, dark theme and screen-reader acceptance are not inferred from browser checks.
+## Private conversation, handover and account review
 
-## Private conversation
-
-Messages show the sender's account name, with “(bạn)” on the current user's messages. Own messages align right on the soft green surface; received messages align left on the page-colored surface. Names wrap with message content. Only the two participants may fetch these names through the scoped claim RPC.
-
-Meeting coordination lives inside the conversation. A calendar action opens a labelled inline form; the latest proposal is a compact meeting card with proposer, place, local time, status and available actions. Cancellation stays visible. Use existing shared controls and semantic colors; keep failed drafts available for retry and close the form after successful submission.
-
-## Handover and account review
-
-After an accepted appointment, only the holder sees “Xác nhận đã giao đồ”. This immediately completes the return and notifies the recipient, without a code or recipient confirmation. The recipient can open the notification and report nonreceipt. Use neutral completion wording, not a claim of independent proof. Keep the action available after a failed request and show its error inline; complaints remain available after completion.
-
-Account explains the policy, sanctions and appeals, including during suspension. Case records disclose both participants' statements and appointment/handover facts without private chat or ownership evidence. Admin decisions require findings and a reason, with a preview before saving; sanctions additionally require confirmation that both parties had a chance to respond. Show duration and review results in text, not color alone.
+Messages display sender names (`(bạn)` on own messages) inside sharp `8px`-radius architectural bubbles. Inline meeting coordination, holder-only `Xác nhận đã giao đồ` completion, nonreceipt reporting, admin case records, and sanction appeals preserve all privacy, RLS, and factual wording rules.

@@ -3,7 +3,15 @@ import { Text, View } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
 import { rpc } from "./client";
 import { useSession } from "./session";
-import { Button, Card, ErrorText, Field, styles, useAction } from "./ui";
+import {
+  Button,
+  Card,
+  ErrorText,
+  Field,
+  useAction,
+  useI18n,
+  useStyles,
+} from "./ui";
 
 export type Sanction = {
   id: string;
@@ -74,6 +82,7 @@ export function CaseRecord({
   onChanged?: () => Promise<void>;
 }) {
   const { session } = useSession();
+  const styles = useStyles();
   const [record, setRecord] = useState<Record | null>(null);
   const [statement, setStatement] = useState("");
   const [findings, setFindings] = useState("");
@@ -335,6 +344,7 @@ function OwnSanction({
   refresh: () => Promise<void>;
 }) {
   const [body, setBody] = useState("");
+  const styles = useStyles();
   const a = useAction();
   return (
     <Card>
@@ -388,6 +398,8 @@ function OwnSanction({
 }
 
 export function AccountAccountability({ claimId }: { claimId?: string }) {
+  const styles = useStyles();
+  const { tr } = useI18n();
   const [data, setData] = useState<AccountSummary | null>(null);
   const [error, setError] = useState("");
   useFocusEffect(
@@ -423,32 +435,35 @@ export function AccountAccountability({ claimId }: { claimId?: string }) {
       <Card>
         <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
           {claimId
-            ? "Hồ sơ báo cáo và giải trình"
-            : "Quy định và quyền khiếu nại"}
+            ? tr("Hồ sơ báo cáo và giải trình", "Case Record & Statements")
+            : tr("Quy định và quyền khiếu nại", "Policy & Appeal Rights")}
         </Text>
         {!claimId && (
           <>
             <Text style={styles.text}>
-              Người giao xác nhận đã giao thì giao trả hoàn tất ngay và bạn nhận
-              được thông báo. Nếu chưa nhận được đồ, hãy mở yêu cầu để báo cáo.
-              Báo cáo hoặc không phản hồi không tự động dẫn đến xử phạt.
+              {tr(
+                "Người giao xác nhận đã giao thì giao trả hoàn tất ngay và bạn nhận được thông báo. Nếu chưa nhận được đồ, hãy mở yêu cầu để báo cáo. Báo cáo hoặc không phản hồi không tự động dẫn đến xử phạt.",
+                "When the holder confirms delivery, handover completes immediately and notifies you. If you did not receive the item, open the claim to report it. Reports or silence never trigger automatic penalties.",
+              )}
             </Text>
             <Text style={styles.text}>
-              Sau khi xem xét căn cứ và cho hai bên cơ hội giải trình, quản trị
-              viên có thể cảnh cáo, hạn chế tạo yêu cầu nhận đồ 7 ngày hoặc đình
-              chỉ hoạt động 7 ngày. Không phạt tiền. Bạn vẫn xem được hồ sơ và
-              khiếu nại khi bị đình chỉ.
+              {tr(
+                "Sau khi xem xét căn cứ và cho hai bên cơ hội giải trình, quản trị viên có thể cảnh cáo, hạn chế tạo yêu cầu nhận đồ 7 ngày hoặc đình chỉ hoạt động 7 ngày. Không phạt tiền. Bạn vẫn xem được hồ sơ và khiếu nại khi bị đình chỉ.",
+                "After reviewing findings and giving both sides a chance to respond, administrators may issue a warning, a 7-day claim restriction, or a 7-day suspension. No monetary fines. Case records and appeals remain accessible during suspension.",
+              )}
             </Text>
             {data?.suspended && (
               <Text accessibilityRole="alert" style={styles.text}>
-                Hoạt động tài khoản đang tạm dừng. Bạn vẫn có thể xem hồ sơ,
-                giải trình và khiếu nại tại đây.
+                {tr(
+                  "Hoạt động tài khoản đang tạm dừng. Bạn vẫn có thể xem hồ sơ, giải trình và khiếu nại tại đây.",
+                  "Account activity is temporarily suspended. You can still view case records, statements, and appeals here.",
+                )}
               </Text>
             )}
           </>
         )}
         <Button
-          title="Làm mới hồ sơ tài khoản"
+          title={tr("Làm mới hồ sơ tài khoản", "Refresh case records")}
           secondary
           onPress={() => {
             void load();
@@ -456,7 +471,12 @@ export function AccountAccountability({ claimId }: { claimId?: string }) {
         />
         <ErrorText error={error} />
         {!cases.length && (
-          <Text style={styles.muted}>Chưa có hồ sơ báo cáo liên quan.</Text>
+          <Text style={styles.muted}>
+            {tr(
+              "Chưa có hồ sơ báo cáo liên quan.",
+              "No related case records.",
+            )}
+          </Text>
         )}
       </Card>
       {!claimId &&
@@ -492,6 +512,7 @@ export function SanctionReview({
   onChanged: () => Promise<void>;
 }) {
   const [reason, setReason] = useState("");
+  const styles = useStyles();
   const [choice, setChoice] = useState<boolean | null>(null);
   const a = useAction();
   return (

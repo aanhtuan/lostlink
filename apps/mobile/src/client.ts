@@ -2,11 +2,16 @@ import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient } from "@supabase/supabase-js";
 import { Platform } from "react-native";
+import { mockApi, mockRpc, mockSupabase } from "./mock";
 
-export const configured = Boolean(
-  process.env.EXPO_PUBLIC_SUPABASE_URL &&
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-);
+export const isMockMode = process.env.EXPO_PUBLIC_MOCK_MODE === "true";
+
+export const configured =
+  isMockMode ||
+  Boolean(
+    process.env.EXPO_PUBLIC_SUPABASE_URL &&
+      process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+  );
 export const apiUrl =
   process.env.EXPO_PUBLIC_API_URL || "http://127.0.0.1:8008";
 const safeStorage = {
@@ -23,7 +28,7 @@ const safeStorage = {
       ? Promise.resolve()
       : AsyncStorage.removeItem(k),
 };
-export const supabase = createClient(
+const realSupabase = createClient(
   process.env.EXPO_PUBLIC_SUPABASE_URL || "http://127.0.0.1:56321",
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "local-configuration-required",
   {
@@ -36,15 +41,20 @@ export const supabase = createClient(
     },
   },
 );
+export const supabase: typeof realSupabase = isMockMode
+  ? mockSupabase
+  : realSupabase;
 export async function rpc<T = unknown>(
   name: string,
   args: Record<string, unknown> = {},
 ): Promise<T> {
+  if (isMockMode) return mockRpc<T>(name, args);
   const { data, error } = await supabase.rpc(name, args);
   if (error) throw new Error(error.message);
   return data as T;
 }
 export async function api(path: string, options: RequestInit = {}) {
+  if (isMockMode) return mockApi(path, options);
   const {
     data: { session },
   } = await supabase.auth.getSession();

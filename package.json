@@ -8,6 +8,7 @@
   "scripts": {
     "start": "npm run start -w apps/mobile",
     "web": "npm run web -w apps/mobile",
+    "web:mock": "npm run web:mock -w apps/mobile",
     "typecheck": "npm run typecheck -w apps/mobile",
     "export:web": "npm run export:web -w apps/mobile",
     "db:start": "supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor",

@@ -3,6 +3,8 @@ import { Platform, Text, View } from "react-native";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import { supabase } from "../src/client";
+import { useTheme } from "../src/theme";
+import { FadeInView } from "../src/motion";
 import {
   Button,
   Card,
@@ -10,11 +12,15 @@ import {
   ErrorText,
   Field,
   Page,
-  colors,
-  styles,
   useAction,
+  useI18n,
+  useStyles,
 } from "../src/ui";
+
 export default function Auth() {
+  const { colors } = useTheme();
+  const { tr } = useI18n();
+  const s = useStyles();
   const [mode, setMode] = useState("login"),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
@@ -24,6 +30,7 @@ export default function Auth() {
   const handledUrl = useRef<string | null>(null);
   const url = Linking.useURL();
   const redirect = Linking.createURL("/auth");
+
   useEffect(() => {
     if (!url || handledUrl.current === url) return;
     let parsed: URL;
@@ -90,6 +97,7 @@ export default function Auth() {
       });
     }
   }, [url]);
+
   useEffect(() => {
     const {
       data: { subscription },
@@ -98,6 +106,7 @@ export default function Auth() {
     });
     return () => subscription.unsubscribe();
   }, []);
+
   async function submit() {
     setNotice("");
     if (mode === "login") {
@@ -141,6 +150,7 @@ export default function Auth() {
       setNotice("Đã đổi mật khẩu.");
     }
   }
+
   async function resendVerification() {
     if (!email.trim()) throw new Error("Nhập email trước khi gửi lại.");
     const { error } = await supabase.auth.resend({
@@ -153,105 +163,121 @@ export default function Auth() {
       "Đã gửi lại email xác minh. Vui lòng kiểm tra hộp thư (kể cả mục Thư rác / Spam).",
     );
   }
+
   return (
     <Page
-      title="Chào bạn, cùng tìm lại đồ nhé."
-      subtitle="Đăng nhập để tìm đồ, gửi yêu cầu và theo dõi giao trả."
+      title={tr(
+        "Chào bạn, cùng tìm lại đồ nhé.",
+        "Welcome, let’s reconnect lost items.",
+      )}
+      subtitle={tr(
+        "Đăng nhập để tìm đồ, gửi yêu cầu và theo dõi giao trả.",
+        "Sign in to search reports, submit claims, and coordinate handovers.",
+      )}
       narrow
     >
-      <Card>
-        <Chips
-          value={mode}
-          onChange={(m) => {
-            setMode(m);
-            setNotice("");
-          }}
-          options={{
-            login: "Đăng nhập",
-            signup: "Tạo tài khoản",
-            reset: "Quên mật khẩu",
-            ...(mode === "password" ? { password: "Đổi mật khẩu" } : {}),
-          }}
-        />
-        {mode !== "password" && (
-          <Field
-            label="Email"
-            autoCapitalize="none"
-            keyboardType="email-address"
-            autoComplete="email"
-            textContentType="emailAddress"
-            placeholder="ban@example.com"
-            value={email}
-            onChangeText={setEmail}
-          />
-        )}
-        {mode === "signup" && (
-          <Field
-            label="Tên hiển thị"
-            maxLength={80}
-            value={name}
-            onChangeText={setName}
-          />
-        )}
-        {mode !== "reset" && (
-          <Field
-            label="Mật khẩu (ít nhất 8 ký tự)"
-            value={password}
-            onChangeText={setPassword}
-            autoComplete={
-              mode === "login" ? "current-password" : "new-password"
-            }
-            textContentType={mode === "login" ? "password" : "newPassword"}
-            secureTextEntry
-          />
-        )}
-        <ErrorText error={a.error} />
-        {Boolean(notice) && (
-          <View
-            style={{
-              backgroundColor: colors.greenSoft,
-              borderRadius: 14,
-              padding: 14,
-              gap: 10,
+      <FadeInView duration={300}>
+        <Card>
+          <Chips
+            value={mode}
+            onChange={(m) => {
+              setMode(m);
+              setNotice("");
             }}
-          >
-            <Text style={[styles.text, { color: colors.ink }]}>{notice}</Text>
-            {mode === "signup" && Boolean(email.trim()) && (
-              <Button
-                title="Gửi lại email xác minh"
-                secondary
-                disabled={a.busy}
-                onPress={() => a.run(resendVerification)}
-              />
-            )}
+            options={{
+              login: tr("Đăng nhập", "Sign in"),
+              signup: tr("Tạo tài khoản", "Sign up"),
+              reset: tr("Quên mật khẩu", "Reset password"),
+              ...(mode === "password"
+                ? { password: tr("Đổi mật khẩu", "New password") }
+                : {}),
+            }}
+          />
+          {mode !== "password" && (
+            <Field
+              label="Email"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoComplete="email"
+              textContentType="emailAddress"
+              placeholder={tr("ban@example.com", "you@example.com")}
+              value={email}
+              onChangeText={setEmail}
+            />
+          )}
+          {mode === "signup" && (
+            <Field
+              label={tr("Tên hiển thị", "Display name")}
+              maxLength={80}
+              value={name}
+              onChangeText={setName}
+            />
+          )}
+          {mode !== "reset" && (
+            <Field
+              label={tr(
+                "Mật khẩu (ít nhất 8 ký tự)",
+                "Password (at least 8 characters)",
+              )}
+              value={password}
+              onChangeText={setPassword}
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
+              textContentType={mode === "login" ? "password" : "newPassword"}
+              secureTextEntry
+            />
+          )}
+          <ErrorText error={a.error} />
+          {Boolean(notice) && (
+            <View
+              style={{
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: colors.line,
+                borderRadius: 7,
+                padding: 14,
+                gap: 10,
+              }}
+            >
+              <Text style={[s.text, { color: colors.ink }]}>{notice}</Text>
+              {mode === "signup" && Boolean(email.trim()) && (
+                <Button
+                  title={tr("Gửi lại email xác minh", "Resend verification email")}
+                  secondary
+                  disabled={a.busy}
+                  onPress={() => a.run(resendVerification)}
+                />
+              )}
+            </View>
+          )}
+          <View style={{ gap: 12 }}>
+            <Button
+              disabled={a.busy}
+              loading={a.busy}
+              fullWidth
+              title={
+                a.busy
+                  ? tr("Đang xử lý…", "Processing…")
+                  : {
+                      login: tr("Đăng nhập", "Sign in"),
+                      signup: tr("Đăng ký", "Create account"),
+                      reset: tr("Gửi liên kết", "Send reset link"),
+                      password: tr("Lưu mật khẩu", "Save password"),
+                    }[mode] || tr("Tiếp tục", "Continue")
+              }
+              onPress={() => a.run(submit)}
+            />
+            <Button
+              title={tr("Về trang chủ", "Back to Home")}
+              icon="arrowLeft"
+              fullWidth
+              secondary
+              onPress={() => router.replace("/")}
+            />
           </View>
-        )}
-        <View style={{ gap: 12 }}>
-          <Button
-            disabled={a.busy}
-            loading={a.busy}
-            fullWidth
-            title={
-              a.busy
-                ? "Đang xử lý…"
-                : {
-                    login: "Đăng nhập",
-                    signup: "Đăng ký",
-                    reset: "Gửi liên kết",
-                    password: "Lưu mật khẩu",
-                  }[mode] || "Tiếp tục"
-            }
-            onPress={() => a.run(submit)}
-          />
-          <Button
-            title="Về trang chủ"
-            icon="arrowLeft"
-            fullWidth
-            secondary
-            onPress={() => router.replace("/")}
-          />
-        </View>
-      </Card>
+        </Card>
+      </FadeInView>
     </Page>
   );
 }

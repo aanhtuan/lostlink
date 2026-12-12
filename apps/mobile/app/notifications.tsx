@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { supabase, unwrap, rpc } from "../src/client";
+import { radius, space, useTheme } from "../src/theme";
+import { Icon } from "../src/icons";
+import { FadeInView, PulseDot } from "../src/motion";
 import {
   Button,
   Card,
@@ -10,8 +13,9 @@ import {
   Gate,
   Page,
   Pagination,
-  styles,
   useAction,
+  useI18n,
+  useStyles,
 } from "../src/ui";
 
 const PAGE_SIZE = 15;
@@ -24,11 +28,16 @@ type Notice = {
   is_read: boolean;
   created_at: string;
 };
+
 export default function Notifications() {
+  const { tr } = useI18n();
   return (
     <Page
-      title="Thông báo của bạn"
-      subtitle="Cập nhật về yêu cầu nhận đồ, tin nhắn và lịch hẹn giao trả."
+      title={tr("Thông báo của bạn", "Notifications")}
+      subtitle={tr(
+        "Cập nhật về yêu cầu nhận đồ, tin nhắn và lịch hẹn giao trả.",
+        "Updates on claims, private messages, and handover appointments.",
+      )}
     >
       <Gate>
         <List />
@@ -36,11 +45,16 @@ export default function Notifications() {
     </Page>
   );
 }
+
 function List() {
+  const { colors } = useTheme();
+  const { tr, dateLocale } = useI18n();
+  const s = useStyles();
   const [rows, setRows] = useState<Notice[]>([]);
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const a = useAction();
+
   async function load(nextPage = page) {
     const from = (nextPage - 1) * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
@@ -53,11 +67,13 @@ function List() {
     setTotalCount(typeof res.count === "number" ? res.count : null);
     setPage(nextPage);
   }
+
   useFocusEffect(
     useCallback(() => {
       a.run(() => load(1));
     }, []),
   );
+
   useEffect(() => {
     const c = supabase
       .channel("notifications")
@@ -73,58 +89,105 @@ function List() {
       void supabase.removeChannel(c);
     };
   }, []);
+
   const totalPages =
     totalCount && totalCount > 0 ? Math.ceil(totalCount / PAGE_SIZE) : 1;
+
   return (
     <>
       <ErrorText error={a.error} />
-      <Button
-        title="Làm mới"
-        icon="bell"
-        secondary
-        disabled={a.busy}
-        onPress={() => a.run(() => load(page))}
-      />
+      <View style={[s.row, { justifyContent: "flex-end" }]}>
+        <Button
+          title={tr("Làm mới", "Refresh")}
+          icon="refresh"
+          secondary
+          disabled={a.busy}
+          onPress={() => a.run(() => load(page))}
+        />
+      </View>
       {!rows.length && (
         <Card>
           <EmptyState
             icon="bell"
-            title="Bạn chưa có thông báo mới"
-            description="Khi có cập nhật về đồ vật hoặc yêu cầu của bạn, thông báo sẽ xuất hiện tại đây."
+            title={tr("Bạn chưa có thông báo mới", "No notifications yet")}
+            description={tr(
+              "Khi có cập nhật về đồ vật hoặc yêu cầu của bạn, thông báo sẽ xuất hiện tại đây.",
+              "Updates about your items or claims will appear here.",
+            )}
           />
         </Card>
       )}
-      {rows.map((n) => (
-        <Card key={n.id}>
-          <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-            {n.is_read ? "" : "● "}
-            {n.title}
-          </Text>
-          <Text style={styles.muted}>
-            {new Date(n.created_at).toLocaleString("vi-VN")}
-          </Text>
-          <Button
-            title="Xem cập nhật"
-            secondary
-            onPress={() =>
-              a.run(async () => {
-                await rpc("mark_notification", { p_id: n.id });
-                if (n.claim_id)
-                  router.push({
-                    pathname: "/claim/[id]",
-                    params: { id: n.claim_id },
-                  });
-                else if (n.report_id)
-                  router.push({
-                    pathname: "/report/[id]",
-                    params: { id: n.report_id },
-                  });
-                else await load(page);
-              })
-            }
-          />
-        </Card>
-      ))}
+      <View style={{ gap: space.md }}>
+        {rows.map((n, index) => (
+          <FadeInView
+            key={n.id}
+            delay={Math.min(index * 32, 220)}
+            duration={260}
+          >
+            <Card
+              style={[
+                { padding: space.lg, gap: space.md },
+                !n.is_read && {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.inputLine,
+                },
+              ]}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "flex-start",
+                  justifyContent: "space-between",
+                  gap: space.md,
+                  flexWrap: "wrap",
+                }}
+              >
+                <View style={{ flex: 1, minWidth: 220, gap: 6 }}>
+                  <View style={[s.row, { gap: 8 }]}>
+                    {!n.is_read && (
+                      <PulseDot color={colors.emerald} size={7} />
+                    )}
+                    <Text
+                      accessibilityRole="header"
+                      aria-level={2}
+                      style={[s.h2, { fontSize: 16.5, flex: 1 }]}
+                    >
+                      {n.title}
+                    </Text>
+                  </View>
+                  <View style={[s.row, { gap: 5 }]}>
+                    <Icon name="clock" size={13} color={colors.muted} />
+                    <Text style={s.muted}>
+                      {new Date(n.created_at).toLocaleString(dateLocale)}
+                    </Text>
+                  </View>
+                </View>
+                <Button
+                  title={tr("Xem cập nhật", "View update")}
+                  icon="chevronRight"
+                  secondary
+                  onPress={() =>
+                    a.run(async () => {
+                      await rpc("mark_notification", { p_id: n.id });
+                      if (n.claim_id)
+                        router.push({
+                          pathname: "/claim/[id]",
+                          params: { id: n.claim_id },
+                        });
+                      else if (n.report_id)
+                        router.push({
+                          pathname: "/report/[id]",
+                          params: { id: n.report_id },
+                        });
+                      else await load(page);
+                    })
+                  }
+                />
+              </View>
+            </Card>
+          </FadeInView>
+        ))}
+      </View>
       <Pagination
         page={page}
         totalPages={totalPages}

@@ -6,6 +6,7 @@ import {
   Pressable,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Crypto from "expo-crypto";
@@ -26,7 +27,8 @@ import {
   type PickedPhoto,
 } from "../../src/photos";
 import { blurPhotoBandOnWeb, detectSensitiveText } from "../../src/privacy";
-import { colors, radius, space } from "../../src/theme";
+import { breakpoints, radius, space, useTheme } from "../../src/theme";
+import { FadeInView } from "../../src/motion";
 import {
   DateTimeFields,
   Button,
@@ -37,8 +39,9 @@ import {
   Gate,
   Page,
   PrivatePhoto,
-  styles,
   useAction,
+  useI18n,
+  useStyles,
 } from "../../src/ui";
 
 type PhotoAnalysis = {
@@ -50,10 +53,15 @@ type PhotoAnalysis = {
 };
 
 export default function Editor() {
+  const { tr } = useI18n();
   return (
     <Page
-      title="Đăng tin để kết nối"
-      subtitle="Mô tả rõ đồ vật và nơi mất hoặc nhặt được để mọi người dễ nhận ra."
+      title={tr("Đăng tin để kết nối", "Post a Report")}
+      subtitle={tr(
+        "Mô tả rõ đồ vật và nơi mất hoặc nhặt được để mọi người dễ nhận ra.",
+        "Clearly describe the item and where it was lost or found.",
+      )}
+      wide
     >
       <Gate>
         <Form />
@@ -61,8 +69,15 @@ export default function Editor() {
     </Page>
   );
 }
+
 function Form() {
   const { edit } = useLocalSearchParams<{ edit?: string }>();
+  const { colors } = useTheme();
+  const { tr, categoryOptions, categoryLabel } = useI18n();
+  const s = useStyles();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= breakpoints.desktop;
+
   const [id] = useState(() => edit || Crypto.randomUUID());
   const [loaded, setLoaded] = useState(!edit);
   const [kind, setKind] = useState("LOST"),
@@ -97,6 +112,7 @@ function Form() {
     );
     setLoaded(true);
   }
+
   useEffect(() => {
     if (edit) void a.run(loadReport);
   }, [edit]);
@@ -142,7 +158,6 @@ function Form() {
       setSaved(true);
       setNotice("Tin đã lưu. Đang tải ảnh…");
     }
-    // Remove each successful photo from the retry queue so failures do not duplicate uploads.
     let remaining = [...photos];
     while (remaining.length) {
       await uploadPhoto(remaining[0], { report_id: id });
@@ -200,36 +215,55 @@ function Form() {
             onPress={() => a.run(loadReport)}
           />
         ) : (
-          <>
-            <ActivityIndicator accessibilityLabel="Đang tải tin để chỉnh sửa" />
-            <Text style={styles.muted}>Đang tải tin để chỉnh sửa…</Text>
-          </>
+          <View style={s.row}>
+            <ActivityIndicator
+              color={colors.green}
+              accessibilityLabel="Đang tải tin để chỉnh sửa"
+            />
+            <Text style={s.muted}>Đang tải tin để chỉnh sửa…</Text>
+          </View>
         )}
       </Card>
     );
-  return (
+
+  const infoCard = (
     <Card>
-      <Text style={styles.muted}>
-        Không đưa đặc điểm bí mật dùng để chứng minh sở hữu vào mô tả công khai.
+      <Text accessibilityRole="header" aria-level={2} style={s.h2}>
+        {tr("Thông tin đồ vật", "Item Information")}
+      </Text>
+      <Text style={s.muted}>
+        {tr(
+          "Không đưa đặc điểm bí mật dùng để chứng minh sở hữu vào mô tả công khai.",
+          "Do not include secret verification details in the public description.",
+        )}
       </Text>
       <Chips
         value={kind}
-        options={{ LOST: "Tôi mất đồ", FOUND: "Tôi nhặt được" }}
+        options={{
+          LOST: tr("Tôi mất đồ", "I lost an item"),
+          FOUND: tr("Tôi nhặt được", "I found an item"),
+        }}
         onChange={(v) => {
           if (!saved) setKind(v);
         }}
       />
       <Field
-        placeholder="Ví nâu thất lạc gần trường học"
-        label="Tiêu đề"
+        placeholder={tr(
+          "Ví nâu thất lạc gần trường học",
+          "Brown leather wallet lost near campus",
+        )}
+        label={tr("Tiêu đề", "Title")}
         maxLength={120}
         value={title}
         editable={!saved}
         onChangeText={setTitle}
       />
       <Field
-        placeholder="Màu sắc, chất liệu, hình dáng và những đặc điểm dễ nhận biết…"
-        label="Mô tả đồ vật"
+        placeholder={tr(
+          "Màu sắc, chất liệu, hình dáng và những đặc điểm dễ nhận biết…",
+          "Color, material, shape, and recognizable public traits…",
+        )}
+        label={tr("Mô tả đồ vật", "Description")}
         maxLength={3000}
         value={description}
         editable={!saved}
@@ -245,19 +279,19 @@ function Form() {
             gap: 4,
           }}
         >
-          <Text style={[styles.label, { color: colors.amber }]}>
+          <Text style={[s.label, { color: colors.amber }]}>
             Lưu ý bảo mật thông tin công khai
           </Text>
-          <Text style={[styles.muted, { color: colors.amber }]}>
+          <Text style={[s.muted, { color: colors.amber }]}>
             Nội dung có thể chứa {sensitiveWarnings.join(", ")}. Nên ẩn bớt chữ
             số nhạy cảm và giữ lại để làm bằng chứng xác minh riêng.
           </Text>
         </View>
       )}
-      <Text style={styles.label}>Loại đồ vật</Text>
+      <Text style={s.label}>{tr("Loại đồ vật", "Category")}</Text>
       <Chips
         value={category}
-        options={categories}
+        options={categoryOptions}
         onChange={(v) => {
           if (!saved) {
             setCategory(v);
@@ -266,90 +300,102 @@ function Form() {
         }}
       />
       <Field
-        label="Khu vực (không cần địa chỉ nhà)"
+        label={tr("Khu vực (không cần địa chỉ nhà)", "Area (no street address needed)")}
         maxLength={120}
         value={area}
         editable={!saved}
         onChangeText={setArea}
       />
       <DateTimeFields
-        label="Thời điểm mất / nhặt"
+        label={tr("Thời điểm mất / nhặt", "Lost / found time")}
         value={date}
         onChange={setDate}
       />
-      <View style={styles.separator} />
-      <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-        Hình ảnh đồ vật
+    </Card>
+  );
+
+  const mediaCard = (
+    <Card>
+      <Text accessibilityRole="header" aria-level={2} style={s.h2}>
+        {tr("Hình ảnh đồ vật", "Item Photos")}
       </Text>
-      <Text style={styles.muted}>
-        Tối đa 3 ảnh. Ưu tiên ảnh rõ nét, chụp đủ đồ vật. Chọn ảnh để AI tự gợi
-        ý loại đồ vật và đặc điểm.
+      <Text style={s.muted}>
+        {tr(
+          "Tối đa 3 ảnh. Ưu tiên ảnh rõ nét, chụp đủ đồ vật. Chọn ảnh để AI tự gợi ý loại đồ vật và đặc điểm.",
+          "Up to 3 clear photos. Select a photo for automatic AI category and trait suggestions.",
+        )}
       </Text>
       {analyzing && (
-        <View style={styles.row}>
+        <View style={s.row}>
           <ActivityIndicator size="small" color={colors.green} />
-          <Text style={styles.muted}>AI đang phân tích ảnh để gợi ý…</Text>
+          <Text style={s.muted}>
+            {tr("AI đang phân tích ảnh để gợi ý…", "AI is analyzing photo…")}
+          </Text>
         </View>
       )}
       {analysis && (
-        <View
-          style={{
-            backgroundColor: colors.greenSoft,
+        <FadeInView duration={240}>
+          <View
+            style={{
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.line,
             borderRadius: radius.control,
             padding: space.md,
             gap: space.sm,
           }}
         >
-          <View style={styles.row}>
-            <Icon name="sparkles" size={16} color={colors.green} />
-            <Text style={[styles.label, { color: colors.green }]}>
-              Gợi ý từ ảnh:{" "}
-              {categories[analysis.suggested_category] || "Đồ vật"}
+          <View style={s.row}>
+            <Icon name="sparkles" size={15} color={colors.emerald} />
+            <Text style={[s.label, { color: colors.ink }]}>
+              {tr("Gợi ý từ ảnh:", "Suggested from photo:")}{" "}
+              {categoryLabel(analysis.suggested_category)}
             </Text>
           </View>
-          {Boolean(analysis.suggested_tags.length) && (
-            <View style={{ gap: 6 }}>
-              <Text style={styles.muted}>
-                Bấm vào thẻ để chèn nhanh vào mô tả:
-              </Text>
-              <View style={styles.row}>
-                {analysis.suggested_tags.map((tag) => (
-                  <Pressable
-                    key={tag}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Chèn ${tag}`}
-                    onPress={() => appendTagToDescription(tag)}
-                    style={({ pressed }) => ({
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: radius.pill,
-                      backgroundColor: pressed
-                        ? colors.surfaceHover
-                        : colors.card,
-                      borderWidth: 1,
-                      borderColor: colors.line,
-                    })}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        fontWeight: "600",
-                        color: colors.ink,
-                      }}
+            {Boolean(analysis.suggested_tags.length) && (
+              <View style={{ gap: 6 }}>
+                <Text style={s.muted}>
+                  Bấm vào thẻ để chèn nhanh vào mô tả:
+                </Text>
+                <View style={s.row}>
+                  {analysis.suggested_tags.map((tag) => (
+                    <Pressable
+                      key={tag}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Chèn ${tag}`}
+                      onPress={() => appendTagToDescription(tag)}
+                      style={({ pressed }) => ({
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: radius.sm,
+                        backgroundColor: pressed
+                          ? colors.surfaceHover
+                          : colors.card,
+                        borderWidth: 1,
+                        borderColor: colors.line,
+                      })}
                     >
-                      + {tag}
-                    </Text>
-                  </Pressable>
-                ))}
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight: "600",
+                          color: colors.ink,
+                        }}
+                      >
+                        + {tag}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
-            </View>
-          )}
-          {Boolean(analysis.quality_notice) && (
-            <Text style={[styles.muted, { color: colors.amber }]}>
-              {analysis.quality_notice}
-            </Text>
-          )}
-        </View>
+            )}
+            {Boolean(analysis.quality_notice) && (
+              <Text style={[s.muted, { color: colors.amber }]}>
+                {analysis.quality_notice}
+              </Text>
+            )}
+          </View>
+        </FadeInView>
       )}
       {showDocPrivacyHint && Boolean(photos.length) && (
         <View
@@ -360,19 +406,19 @@ function Form() {
             gap: 6,
           }}
         >
-          <View style={styles.row}>
+          <View style={s.row}>
             <Icon name="shield" size={16} color={colors.amber} />
-            <Text style={[styles.label, { color: colors.amber }]}>
+            <Text style={[s.label, { color: colors.amber }]}>
               Bảo vệ thông tin trên giấy tờ / thẻ
             </Text>
           </View>
-          <Text style={[styles.muted, { color: colors.amber }]}>
+          <Text style={[s.muted, { color: colors.amber }]}>
             Hãy che mờ số CCCD, mã thẻ hoặc mã QR trên ảnh công khai trước khi
             lưu để tránh lộ thông tin cá nhân và chống nhận vơ.
           </Text>
         </View>
       )}
-      <View style={styles.row}>
+      <View style={s.row}>
         {existing.map((m) => (
           <View key={m.id} style={{ gap: 8 }}>
             <PrivatePhoto id={m.id} />
@@ -391,9 +437,9 @@ function Form() {
         ))}
         {photos.map((p, i) => (
           <View key={`${p.uri.slice(0, 48)}-${i}`} style={{ gap: 8 }}>
-            <Image source={{ uri: p.uri }} style={styles.photo} />
+            <Image source={{ uri: p.uri }} style={s.photo} />
             {Platform.OS === "web" && showDocPrivacyHint && !saved && (
-              <View style={styles.row}>
+              <View style={s.row}>
                 <Button
                   title="Che mờ giữa ảnh"
                   secondary
@@ -417,10 +463,10 @@ function Form() {
           </View>
         ))}
       </View>
-      <View style={styles.row}>
+      <View style={s.row}>
         <Button
           secondary
-          title="Chọn ảnh (tối đa 3)"
+          title={tr("Chọn ảnh (tối đa 3)", "Select photo (max 3)")}
           icon="image"
           disabled={a.busy}
           onPress={() => a.run(() => add())}
@@ -428,31 +474,60 @@ function Form() {
         {Platform.OS !== "web" && (
           <Button
             secondary
-            title="Chụp ảnh"
+            title={tr("Chụp ảnh", "Take photo")}
             icon="camera"
             disabled={a.busy}
             onPress={() => a.run(() => add(true))}
           />
         )}
       </View>
-      {Boolean(notice) && <Text style={styles.text}>{notice}</Text>}
+      <View style={s.separator} />
+      {Boolean(notice) && <Text style={s.text}>{notice}</Text>}
       <ErrorText error={a.error} />
       <Button
         loading={a.busy}
         icon="check"
-        title={a.busy ? "Đang lưu…" : saved ? "Thử tải tiếp ảnh" : "Lưu tin"}
+        fullWidth
+        title={
+          a.busy
+            ? tr("Đang lưu…", "Saving…")
+            : saved
+              ? tr("Thử tải tiếp ảnh", "Retry uploading photos")
+              : tr("Lưu tin", "Publish report")
+        }
         disabled={a.busy}
         onPress={() => a.run(save)}
       />
       {saved && (
         <Button
           secondary
-          title="Xem tin đã lưu"
+          fullWidth
+          title={tr("Xem tin đã lưu", "View saved report")}
           onPress={() =>
             router.replace({ pathname: "/report/[id]", params: { id } })
           }
         />
       )}
     </Card>
+  );
+
+  return (
+    <FadeInView
+      duration={280}
+      style={{
+        flexDirection: isDesktop ? "row" : "column",
+        alignItems: isDesktop ? "flex-start" : "stretch",
+        gap: space.xl,
+      }}
+    >
+      <View style={isDesktop ? { flex: 1.35, minWidth: 0 } : { width: "100%" }}>
+        {infoCard}
+      </View>
+      <View
+        style={isDesktop ? { width: 420, flexShrink: 0 } : { width: "100%" }}
+      >
+        {mediaCard}
+      </View>
+    </FadeInView>
   );
 }

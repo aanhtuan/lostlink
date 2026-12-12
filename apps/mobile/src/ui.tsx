@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
   type ImageStyle,
   type StyleProp,
   type TextInputProps,
+  type ViewStyle,
 } from "react-native";
 import { Link } from "expo-router";
 import { useSession } from "./session";
@@ -23,129 +25,224 @@ import {
   categories,
   states,
 } from "./client";
-import { colors, space, radius, breakpoints } from "./theme";
+import {
+  colors,
+  darkColors,
+  font,
+  space,
+  radius,
+  breakpoints,
+  useTheme,
+  type ThemeColors,
+} from "./theme";
 import { Icon, type IconName } from "./icons";
-export { colors } from "./theme";
+import { FadeInView, PulseDot, ScalePressable } from "./motion";
+import { useI18n } from "./i18n";
+export { colors, useTheme } from "./theme";
+export { useI18n } from "./i18n";
 
-export const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.bg },
-  container: {
-    width: "100%",
-    maxWidth: 1184,
-    alignSelf: "center",
-    padding: space.xl,
-    gap: space.xl,
-    flexGrow: 1,
-  },
-  row: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: space.sm,
-  },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: 18,
-    padding: space.xl,
-    gap: space.lg,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  title: {
-    fontSize: 30,
-    lineHeight: 38,
-    fontWeight: "700",
-    letterSpacing: -0.6,
-    color: colors.ink,
-    flexShrink: 1,
-  },
-  h2: {
-    fontSize: 19,
-    lineHeight: 26,
-    fontWeight: "700",
-    letterSpacing: -0.3,
-    color: colors.ink,
-    flexShrink: 1,
-  },
-  text: { fontSize: 15, lineHeight: 24, color: colors.ink, flexShrink: 1 },
-  muted: { fontSize: 13.5, color: colors.muted, lineHeight: 20, flexShrink: 1 },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-    borderRadius: radius.control,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.ink,
-    minHeight: 48,
-    minWidth: 0,
-  },
-  button: {
-    backgroundColor: colors.green,
-    borderRadius: radius.pill,
-    paddingVertical: 11,
-    paddingHorizontal: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    gap: space.sm,
-    minHeight: 44,
-    minWidth: 44,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  buttonText: {
-    color: colors.card,
-    fontWeight: "600",
-    fontSize: 14,
-    lineHeight: 20,
-    flexShrink: 1,
-    textAlign: "center",
-  },
-  secondary: { backgroundColor: colors.surface, borderColor: colors.line },
-  error: { color: colors.red, fontSize: 14, lineHeight: 22, flexShrink: 1 },
-  pill: {
-    backgroundColor: colors.greenSoft,
-    borderRadius: radius.pill,
-    paddingHorizontal: space.md,
-    paddingVertical: 5,
-    color: colors.green,
-    overflow: "hidden",
-  },
-  photo: {
-    width: 240,
-    maxWidth: "100%",
-    height: 180,
-    borderRadius: radius.card,
-    backgroundColor: colors.surface,
-  },
-  reportCard: {
-    backgroundColor: "transparent",
-    borderRadius: radius.card,
-    overflow: "visible",
-  },
-  reportThumbnail: {
-    width: "100%",
-    aspectRatio: 4 / 3,
-    borderRadius: radius.card,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: space.sm,
-    overflow: "hidden",
-  },
-  reportContent: {
-    paddingTop: 10,
-    paddingBottom: 4,
-    gap: 4,
-    minWidth: 0,
-    flex: 1,
-  },
-  label: { fontSize: 13.5, fontWeight: "600", lineHeight: 20, color: colors.ink },
-  separator: { height: 1, backgroundColor: colors.line },
-});
+export function createStyles(c: ThemeColors) {
+  return StyleSheet.create({
+    page: { flex: 1, backgroundColor: c.bg },
+    container: {
+      width: "100%",
+      maxWidth: 1184,
+      alignSelf: "center",
+      padding: space.xl,
+      gap: space.xl,
+      flexGrow: 1,
+    },
+    row: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: space.sm,
+    },
+    card: {
+      backgroundColor: c.card,
+      borderRadius: radius.card,
+      padding: space.xl,
+      gap: space.lg,
+      borderWidth: 1,
+      borderColor: c.line,
+    },
+    title: {
+      fontFamily: font.serif,
+      fontSize: 32,
+      lineHeight: 38,
+      fontWeight: "600",
+      letterSpacing: -0.7,
+      color: c.ink,
+      flexShrink: 1,
+    },
+    h2: {
+      fontSize: 17.5,
+      lineHeight: 24,
+      fontWeight: "600",
+      letterSpacing: -0.25,
+      color: c.ink,
+      flexShrink: 1,
+    },
+    text: { fontSize: 14.5, lineHeight: 23, color: c.ink, flexShrink: 1 },
+    muted: { fontSize: 13, color: c.muted, lineHeight: 20, flexShrink: 1 },
+    input: {
+      borderWidth: 1,
+      borderColor: c.line,
+      backgroundColor: c.surface,
+      borderRadius: radius.control,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      fontSize: 14.5,
+      lineHeight: 21,
+      color: c.ink,
+      minHeight: 42,
+      minWidth: 0,
+    },
+    button: {
+      backgroundColor: c.green,
+      borderRadius: radius.sm,
+      paddingVertical: 9,
+      paddingHorizontal: 15,
+      alignItems: "center",
+      justifyContent: "center",
+      flexDirection: "row",
+      gap: 7,
+      minHeight: 38,
+      minWidth: 38,
+      borderWidth: 1,
+      borderColor: c.green,
+    },
+    buttonText: {
+      color: c.onPrimary,
+      fontWeight: "600",
+      fontSize: 13.5,
+      lineHeight: 19,
+      flexShrink: 1,
+      textAlign: "center",
+    },
+    secondary: {
+      backgroundColor: c.surface,
+      borderColor: c.inputLine,
+    },
+    error: { color: c.red, fontSize: 13.5, lineHeight: 20, flexShrink: 1 },
+    pill: {
+      backgroundColor: c.greenSoft,
+      borderRadius: radius.xs,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      color: c.ink,
+      overflow: "hidden",
+    },
+    photo: {
+      width: 240,
+      maxWidth: "100%",
+      height: 180,
+      borderRadius: radius.control,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.line,
+    },
+    reportCard: {
+      flex: 1,
+      backgroundColor: c.card,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: c.line,
+      padding: 16,
+      gap: 12,
+    },
+    reportThumbnail: {
+      width: "100%",
+      aspectRatio: 16 / 10,
+      backgroundColor: c.surface,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      overflow: "hidden",
+    },
+    reportContent: {
+      gap: 6,
+      minWidth: 0,
+      flex: 1,
+    },
+    label: { fontSize: 13, fontWeight: "600", lineHeight: 19, color: c.ink },
+    separator: { height: 1, backgroundColor: c.line },
+  });
+}
+
+/** Static fallback styles (dark charcoal palette). Prefer useStyles() inside components. */
+export const styles = createStyles(darkColors);
+
+export function useStyles() {
+  const { colors: c } = useTheme();
+  return useMemo(() => createStyles(c), [c]);
+}
+
+export function StatusBadge({
+  label,
+  tone = "primary",
+  dot = false,
+  pulse = false,
+  uppercase = true,
+}: {
+  label: string;
+  tone?: "primary" | "emerald" | "amber" | "red" | "neutral";
+  dot?: boolean;
+  pulse?: boolean;
+  uppercase?: boolean;
+}) {
+  const { colors: c } = useTheme();
+  const palette = {
+    primary: { bg: c.emeraldSoft, fg: c.emerald, border: c.emeraldBorder, dot: c.emerald },
+    emerald: { bg: c.emeraldSoft, fg: c.emerald, border: c.emeraldBorder, dot: c.emerald },
+    amber: { bg: c.amberSoft, fg: c.amber, border: c.amberBorder, dot: c.amberDot },
+    red: { bg: c.redSoft, fg: c.red, border: c.redBorder, dot: c.red },
+    neutral: { bg: c.surface, fg: c.muted, border: c.line, dot: c.muted },
+  }[tone];
+
+  return (
+    <View
+      style={{
+        backgroundColor: palette.bg,
+        borderWidth: 1,
+        borderColor: palette.border,
+        borderRadius: 5,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        alignSelf: "flex-start",
+      }}
+    >
+      {dot &&
+        (pulse ? (
+          <PulseDot color={palette.dot} size={5} />
+        ) : (
+          <View
+            style={{
+              width: 5,
+              height: 5,
+              borderRadius: 2,
+              backgroundColor: palette.dot,
+            }}
+          />
+        ))}
+      <Text
+        style={{
+          fontSize: 10.5,
+          lineHeight: 14,
+          fontWeight: "700",
+          letterSpacing: uppercase ? 0.55 : 0.1,
+          textTransform: uppercase ? "uppercase" : "none",
+          color: palette.fg,
+        }}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
 
 export function Page({
   title,
@@ -161,56 +258,64 @@ export function Page({
   wide?: boolean;
 }) {
   const { width } = useWindowDimensions();
+  const { colors: c } = useTheme();
+  const { tr } = useI18n();
+  const s = useStyles();
   const compact = width < breakpoints.tablet;
   return (
     <ScrollView
-      style={styles.page}
+      style={s.page}
       contentContainerStyle={{ flexGrow: 1 }}
       keyboardShouldPersistTaps="handled"
     >
       <View
         style={[
-          styles.container,
+          s.container,
           {
             padding: compact ? space.lg : space.xxl,
-            paddingTop: wide ? (compact ? space.md : space.xl) : compact ? space.xl : 36,
+            paddingTop: wide
+              ? compact
+                ? space.lg
+                : 28
+              : compact
+                ? space.xl
+                : 36,
           },
-          wide && { maxWidth: 1328, gap: space.lg },
-          narrow && { maxWidth: 544 },
+          wide && { maxWidth: 1240, gap: space.xl },
+          narrow && { maxWidth: 540 },
         ]}
       >
         {Boolean(title) && (
-          <View style={{ gap: 6 }}>
+          <FadeInView duration={380} distance={10} style={{ gap: 6 }}>
             <Text
               accessibilityRole="header"
               aria-level={1}
-              style={[
-                styles.title,
-                compact && { fontSize: 25, lineHeight: 33 },
-              ]}
+              style={[s.title, compact && { fontSize: 26, lineHeight: 32 }]}
             >
               {title}
             </Text>
-            {Boolean(subtitle) && <Text style={styles.muted}>{subtitle}</Text>}
-          </View>
+            {Boolean(subtitle) && <Text style={s.muted}>{subtitle}</Text>}
+          </FadeInView>
         )}
         {children}
         <View
-          style={{ marginTop: "auto", paddingTop: space.xl, gap: space.sm }}
+          style={{ marginTop: "auto", paddingTop: space.xxl, gap: space.sm }}
         >
-          <View style={styles.separator} />
+          <View style={s.separator} />
           <View
             style={[
-              styles.row,
+              s.row,
               { justifyContent: "space-between", paddingVertical: space.sm },
             ]}
           >
-            <Text style={styles.muted}>
-              LostLink · Kết nối để đồ vật trở về
+            <Text style={[s.muted, { fontFamily: font.mono, fontSize: 12 }]}>
+              {tr("LostLink · Kết nối đồ thất lạc", "LostLink · Lost & Found Network")}
             </Text>
-            <View style={styles.row}>
-              <Icon name="shield" size={15} color={colors.muted} />
-              <Text style={styles.muted}>Bằng chứng sở hữu luôn riêng tư</Text>
+            <View style={s.row}>
+              <Icon name="shield" size={14} color={c.muted} />
+              <Text style={[s.muted, { fontSize: 12.5 }]}>
+                {tr("Bằng chứng sở hữu luôn riêng tư", "Ownership proof stays private")}
+              </Text>
             </View>
           </View>
         </View>
@@ -218,16 +323,29 @@ export function Page({
     </ScrollView>
   );
 }
-export function Card({ children }: { children: ReactNode }) {
+
+export function Card({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
   const { width } = useWindowDimensions();
+  const s = useStyles();
   return (
     <View
-      style={[styles.card, width < breakpoints.tablet && { padding: space.lg }]}
+      style={[
+        s.card,
+        width < breakpoints.tablet && { padding: space.lg },
+        style,
+      ]}
     >
       {children}
     </View>
   );
 }
+
 export function Button({
   title,
   onPress,
@@ -245,11 +363,16 @@ export function Button({
   fullWidth?: boolean;
   loading?: boolean;
 }) {
-  const [hovered, setHovered] = useState(false),
-    [focused, setFocused] = useState(false);
+  const { colors: c } = useTheme();
+  const s = useStyles();
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const blocked = disabled || loading;
+
   return (
-    <Pressable
+    <ScalePressable
+      scaleTo={0.98}
+      containerStyle={fullWidth ? { width: "100%" } : undefined}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: blocked, busy: loading }}
@@ -260,40 +383,57 @@ export function Button({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       style={({ pressed }) => [
-        styles.button,
-        secondary && styles.secondary,
+        s.button,
+        secondary && s.secondary,
         fullWidth && { width: "100%" },
         (hovered || pressed) &&
           !blocked && {
-            backgroundColor: secondary ? colors.greenSoft : colors.greenHover,
+            backgroundColor: secondary ? c.surfaceHover : c.greenHover,
+            borderColor: secondary ? c.inputLine : c.greenHover,
           },
         focused && {
-          borderColor: colors.focus,
-          outlineColor: colors.focus,
-          outlineWidth: 2,
-          outlineOffset: 3,
+          borderColor: c.focus,
+          outlineColor: c.focus,
+          outlineWidth: 1.5,
+          outlineOffset: 2,
         },
-        blocked && { opacity: 0.5 },
+        blocked && { opacity: 0.42 },
       ]}
     >
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={secondary ? colors.green : colors.card}
+          color={secondary ? c.ink : c.onPrimary}
         />
       ) : icon ? (
-        <Icon
-          name={icon}
-          size={18}
-          color={secondary ? colors.green : colors.card}
-        />
+        <View
+          style={
+            hovered && !blocked
+              ? {
+                  transform:
+                    icon === "arrowUpRight"
+                      ? [{ translateX: 2 }, { translateY: -2 }]
+                      : icon === "arrowRight"
+                        ? [{ translateX: 3 }]
+                        : icon === "arrowLeft"
+                          ? [{ translateX: -3 }]
+                          : [{ scale: 1.08 }],
+                }
+              : undefined
+          }
+        >
+          <Icon
+            name={icon}
+            size={15}
+            color={secondary ? c.ink : c.onPrimary}
+          />
+        </View>
       ) : null}
-      <Text style={[styles.buttonText, secondary && { color: colors.ink }]}>
-        {title}
-      </Text>
-    </Pressable>
+      <Text style={[s.buttonText, secondary && { color: c.ink }]}>{title}</Text>
+    </ScalePressable>
   );
 }
+
 export function Field({
   label,
   hint,
@@ -302,15 +442,17 @@ export function Field({
   onBlur,
   ...props
 }: TextInputProps & { label: string; hint?: string }) {
+  const { colors: c } = useTheme();
+  const s = useStyles();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ gap: space.sm, minWidth: 0 }}>
-      <Text style={styles.label}>{label}</Text>
+    <View style={{ gap: 6, minWidth: 0 }}>
+      <Text style={s.label}>{label}</Text>
       <TextInput
         {...props}
         accessibilityLabel={label}
-        placeholderTextColor={colors.placeholder}
-        selectionColor={colors.green}
+        placeholderTextColor={c.placeholder}
+        selectionColor={c.ink}
         onFocus={(event) => {
           setFocused(true);
           onFocus?.(event);
@@ -320,38 +462,47 @@ export function Field({
           onBlur?.(event);
         }}
         style={[
-          styles.input,
-          props.multiline && { minHeight: 112, textAlignVertical: "top" },
+          s.input,
+          props.multiline && { minHeight: 108, textAlignVertical: "top" },
           focused && {
-            backgroundColor: colors.card,
-            borderColor: colors.focus,
-            outlineColor: colors.focus,
-            outlineWidth: 2,
-            outlineOffset: 2,
+            backgroundColor: c.card,
+            borderColor: c.focus,
           },
-          props.editable === false && { backgroundColor: colors.bg },
+          props.editable === false && { backgroundColor: c.bg, opacity: 0.65 },
           style,
         ]}
       />
-      {Boolean(hint) && <Text style={styles.muted}>{hint}</Text>}
+      {Boolean(hint) && <Text style={s.muted}>{hint}</Text>}
     </View>
   );
 }
+
 export function ErrorText({ error }: { error: string }) {
+  const { colors: c } = useTheme();
+  const s = useStyles();
   return error ? (
-    <View
-      style={{
-        backgroundColor: colors.redSoft,
-        borderRadius: radius.control,
-        padding: space.md,
-      }}
-    >
-      <Text accessibilityRole="alert" style={styles.error}>
-        {error}
-      </Text>
-    </View>
+    <FadeInView duration={220} distance={4}>
+      <View
+        style={{
+          backgroundColor: c.redSoft,
+          borderWidth: 1,
+          borderColor: c.redBorder,
+          borderRadius: radius.control,
+          padding: space.md,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: space.sm,
+        }}
+      >
+        <Icon name="alertTriangle" size={15} color={c.red} />
+        <Text accessibilityRole="alert" style={[s.error, { flex: 1 }]}>
+          {error}
+        </Text>
+      </View>
+    </FadeInView>
   ) : null;
 }
+
 export function EmptyState({
   icon = "search",
   title,
@@ -363,78 +514,126 @@ export function EmptyState({
   description: string;
   action?: ReactNode;
 }) {
+  const { colors: c } = useTheme();
+  const s = useStyles();
   return (
-    <View
+    <FadeInView
+      duration={340}
+      distance={8}
       style={{
         paddingVertical: space.xxl,
         alignItems: "center",
         gap: space.md,
       }}
     >
-      <Icon name={icon} size={36} color={colors.muted} />
+      <View
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: radius.control,
+          backgroundColor: c.surface,
+          borderWidth: 1,
+          borderColor: c.line,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Icon name={icon} size={20} color={c.muted} />
+      </View>
       <Text
         accessibilityRole="header"
         aria-level={2}
-        style={[styles.h2, { textAlign: "center" }]}
+        style={[s.h2, { textAlign: "center" }]}
       >
         {title}
       </Text>
-      <Text style={[styles.muted, { maxWidth: 400, textAlign: "center" }]}>
+      <Text style={[s.muted, { maxWidth: 400, textAlign: "center" }]}>
         {description}
       </Text>
       {action}
-    </View>
+    </FadeInView>
   );
 }
+
 export function Gate({ children }: { children: ReactNode }) {
   const { session, loading } = useSession();
+  const { colors: c } = useTheme();
+  const { tr } = useI18n();
+  const s = useStyles();
   if (loading)
     return (
-      <ActivityIndicator
-        color={colors.green}
-        accessibilityLabel="Đang khôi phục phiên"
-      />
+      <View style={{ paddingVertical: space.xxl, alignItems: "center" }}>
+        <ActivityIndicator
+          color={c.ink}
+          accessibilityLabel={tr("Đang khôi phục phiên", "Restoring session")}
+        />
+      </View>
     );
   if (!configured)
     return (
       <Card>
         <EmptyState
           icon="link"
-          title="Dịch vụ chưa sẵn sàng"
-          description="Vui lòng thử lại sau để tiếp tục tìm và giao trả đồ."
+          title={tr("Dịch vụ chưa sẵn sàng", "Service unavailable")}
+          description={tr(
+            "Vui lòng thử lại sau để tiếp tục tìm và giao trả đồ.",
+            "Please try again shortly to continue finding and returning items.",
+          )}
         />
       </Card>
     );
   if (!session)
     return (
-      <Card>
-        <View
-          style={{
-            gap: space.lg,
-            alignItems: "flex-start",
-            paddingVertical: space.lg,
-          }}
-        >
-          <Icon name="shield" size={36} color={colors.green} />
-          <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-            Đăng nhập để tiếp tục
-          </Text>
-          <Text style={[styles.text, { maxWidth: 560 }]}>
-            Tin đăng, hình ảnh và bằng chứng chỉ dành cho tài khoản đã xác thực.
-          </Text>
-          <Link href="/auth" asChild>
-            <Button
-              title="Đăng nhập / Tạo tài khoản"
-              icon="arrowRight"
-              onPress={() => {}}
-            />
-          </Link>
-        </View>
-      </Card>
+      <FadeInView duration={360}>
+        <Card>
+          <View
+            style={{
+              gap: space.lg,
+              alignItems: "flex-start",
+              paddingVertical: space.md,
+            }}
+          >
+            <View
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: radius.control,
+                backgroundColor: c.surface,
+                borderWidth: 1,
+                borderColor: c.line,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="shield" size={20} color={c.ink} />
+            </View>
+            <View style={{ gap: 6 }}>
+              <Text accessibilityRole="header" aria-level={2} style={s.h2}>
+                {tr("Đăng nhập để tiếp tục", "Sign in to continue")}
+              </Text>
+              <Text style={[s.text, { maxWidth: 540, color: c.muted }]}>
+                {tr(
+                  "Tin đăng, hình ảnh và bằng chứng sở hữu chỉ dành cho tài khoản đã xác thực.",
+                  "Reports, photos, and ownership proof are accessible only to verified accounts.",
+                )}
+              </Text>
+            </View>
+            <Link href="/auth" asChild>
+              <Button
+                title={tr("Đăng nhập / Tạo tài khoản", "Sign in / Create account")}
+                icon="arrowUpRight"
+                onPress={() => {}}
+              />
+            </Link>
+          </View>
+        </Card>
+      </FadeInView>
     );
   return <>{children}</>;
 }
+
 export function useAction() {
+  const { tr } = useI18n();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function run(fn: () => Promise<void>) {
@@ -444,13 +643,18 @@ export function useAction() {
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Thao tác thất bại");
+      setError(
+        e instanceof Error
+          ? e.message
+          : tr("Thao tác thất bại", "Action failed"),
+      );
     } finally {
       setBusy(false);
     }
   }
   return { busy, error, setError, run };
 }
+
 export function Chips({
   value,
   options,
@@ -460,8 +664,9 @@ export function Chips({
   options: Record<string, string>;
   onChange: (s: string) => void;
 }) {
+  const s = useStyles();
   return (
-    <View style={styles.row}>
+    <View style={s.row}>
       {Object.entries(options).map(([key, label]) => (
         <FilterChip
           key={key}
@@ -473,6 +678,7 @@ export function Chips({
     </View>
   );
 }
+
 function FilterChip({
   label,
   selected,
@@ -482,10 +688,12 @@ function FilterChip({
   selected: boolean;
   onPress: () => void;
 }) {
+  const { colors: c } = useTheme();
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   return (
-    <Pressable
+    <ScalePressable
+      scaleTo={0.98}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
@@ -494,52 +702,55 @@ function FilterChip({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       style={({ pressed }) => ({
-        minHeight: 40,
+        minHeight: 34,
         maxWidth: "100%",
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: radius.pill,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: radius.sm,
         justifyContent: "center",
         backgroundColor: selected
-          ? colors.ink
+          ? c.green
           : hovered || pressed
-            ? colors.surfaceHover
-            : colors.surface,
+            ? c.surfaceHover
+            : c.surface,
         borderWidth: 1,
         borderColor: selected
-          ? colors.ink
+          ? c.green
           : focused
-            ? colors.focus
-            : "transparent",
-        ...(focused
-          ? { outlineColor: colors.focus, outlineWidth: 2, outlineOffset: 2 }
-          : {}),
+            ? c.focus
+            : hovered
+              ? c.inputLine
+              : c.line,
       })}
     >
       <Text
         style={{
-          color: selected ? colors.card : colors.ink,
-          fontSize: 13.5,
+          color: selected ? c.onPrimary : c.ink,
+          fontSize: 13,
           fontWeight: selected ? "600" : "500",
-          lineHeight: 20,
+          lineHeight: 18,
         }}
       >
         {label}
       </Text>
-    </Pressable>
+    </ScalePressable>
   );
 }
+
 type ReportSummary = Pick<
   Report,
   "id" | "title" | "kind" | "category" | "area"
 > &
   Partial<Report>;
+
 export function ReportList({
   reports,
   compact = false,
+  columns,
 }: {
   reports: ReportSummary[];
   compact?: boolean;
+  columns?: 1 | 2 | 3;
 }) {
   const { width } = useWindowDimensions();
   const ids = reports.map((report) => report.id).join(",");
@@ -567,50 +778,53 @@ export function ReportList({
 
   const cols = compact
     ? 1
-    : width >= breakpoints.wide
-      ? 4
-      : width >= breakpoints.tablet
+    : columns
+      ? width < breakpoints.mobile
+        ? 1
+        : columns
+      : width >= breakpoints.wide
         ? 3
         : width >= breakpoints.mobile
           ? 2
           : 1;
-  const gap = compact ? space.md : 20;
+  const gap = compact ? space.sm : 16;
   const colWidth =
-    cols === 4
-      ? "23.6%"
-      : cols === 3
-        ? "31.8%"
-        : cols === 2
-          ? "48.2%"
-          : "100%";
+    cols === 3 ? "32.1%" : cols === 2 ? "48.8%" : "100%";
 
   return (
     <View
       style={{
-        flexDirection: compact ? "column" : "row",
+        flexDirection: cols === 1 ? "column" : "row",
         flexWrap: "wrap",
+        alignItems: "stretch",
         gap,
       }}
     >
-      {reports.map((report) => (
-        <View
+      {reports.map((report, index) => (
+        <FadeInView
           key={report.id}
+          delay={Math.min(index * 60, 360)}
+          duration={420}
+          distance={12}
           style={{
             width: colWidth,
             flexGrow: 0,
             flexShrink: 0,
+            flexDirection: "column",
           }}
         >
           <ReportCard
             report={report}
             thumbnailId={thumbnails[report.id]}
             compact={compact}
+            editorial={cols === 1 && !compact}
           />
-        </View>
+        </FadeInView>
       ))}
     </View>
   );
 }
+
 function ReportPlaceholder({
   category,
   compact = false,
@@ -618,6 +832,9 @@ function ReportPlaceholder({
   category: string;
   compact?: boolean;
 }) {
+  const { colors: c } = useTheme();
+  const { tr, categoryLabel } = useI18n();
+  const s = useStyles();
   const name: IconName =
     category in { electronics: 1, documents: 1, keys: 1, bags: 1, pets: 1 }
       ? (category as IconName)
@@ -625,40 +842,54 @@ function ReportPlaceholder({
   return (
     <View
       style={[
-        styles.reportThumbnail,
+        s.reportThumbnail,
         compact && {
-          width: 76,
-          height: 76,
+          width: 64,
+          height: 64,
           aspectRatio: 1,
-          borderRadius: 12,
+          borderRadius: radius.sm,
         },
       ]}
     >
-      <Icon name={name} size={compact ? 24 : 30} color={colors.muted} />
+      <Icon name={name} size={compact ? 20 : 24} color={c.muted} />
       {!compact && (
-        <Text style={[styles.muted, { fontSize: 12.5 }]}>
-          Chưa có ảnh · {categories[category] || "Đồ vật"}
+        <Text style={[s.muted, { fontSize: 12 }]}>
+          {tr("Chưa có ảnh", "No photo")} · {categoryLabel(category)}
         </Text>
       )}
     </View>
   );
 }
+
 export function ReportCard({
   report,
   thumbnailId,
   compact = false,
+  editorial = false,
 }: {
   report: ReportSummary;
   thumbnailId?: string;
   compact?: boolean;
+  editorial?: boolean;
 }) {
-  const [focused, setFocused] = useState(false),
-    [hovered, setHovered] = useState(false),
-    [pressed, setPressed] = useState(false);
-  const thumbnailStyle: StyleProp<ImageStyle> = compact
-    ? { width: 76, height: 76, borderRadius: 12 }
-    : styles.reportThumbnail;
+  const { colors: c, isDark } = useTheme();
+  const { tr, categoryLabel, stateLabel, reasonLabel, dateLocale } = useI18n();
+  const s = useStyles();
+  const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const isLost = report.kind === "LOST";
+
+  const thumbnailStyle: StyleProp<ImageStyle> = compact
+    ? { width: 64, height: 64 }
+    : editorial
+      ? { width: 112, height: 84 }
+      : s.reportThumbnail;
+
+  const dateText = report.occurred_at
+    ? new Date(report.occurred_at).toLocaleDateString(dateLocale)
+    : "";
+
   return (
     <Link
       href={{ pathname: "/report/[id]", params: { id: report.id } }}
@@ -678,154 +909,34 @@ export function ReportCard({
                 flexDirection: "row" as const,
                 alignItems: "center" as const,
                 gap: space.md,
-                paddingVertical: space.md,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.line,
+                paddingVertical: 10,
+                paddingHorizontal: 10,
+                borderRadius: radius.control,
+                borderWidth: 1,
+                borderColor: hovered ? c.inputLine : c.line,
+                backgroundColor: hovered || pressed ? c.surface : c.card,
               }
-            : styles.reportCard,
-          compact && (hovered || pressed) && { backgroundColor: colors.surface },
-          !compact && pressed && { opacity: 0.85 },
+            : s.reportCard,
+          !compact &&
+            hovered &&
+            Platform.OS === "web" &&
+            ({
+              borderColor: isDark ? "#38383f" : c.inputLine,
+              backgroundColor: isDark ? "#17171a" : c.surface,
+              boxShadow: isDark
+                ? "0 6px 20px rgba(0, 0, 0, 0.36)"
+                : "0 4px 14px rgba(20, 20, 19, 0.05)",
+            } as any),
+          !compact && pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] },
           focused && {
-            outlineColor: colors.focus,
-            outlineWidth: 2,
-            outlineOffset: 3,
-            borderRadius: radius.card,
+            borderColor: c.focus,
+            outlineColor: c.focus,
+            outlineWidth: 1.5,
+            outlineOffset: 2,
           },
         ])}
       >
-        <View style={{ position: "relative" }}>
-          {thumbnailId ? (
-            <PrivatePhoto
-              key={thumbnailId}
-              id={thumbnailId}
-              style={thumbnailStyle}
-              label={`Ảnh bài đăng: ${report.title}`}
-              fallback={
-                <ReportPlaceholder
-                  category={report.category}
-                  compact={compact}
-                />
-              }
-            />
-          ) : (
-            <ReportPlaceholder category={report.category} compact={compact} />
-          )}
-          {!compact && (
-            <View
-              style={{
-                position: "absolute",
-                top: 10,
-                left: 10,
-                backgroundColor: "rgba(255, 255, 255, 0.94)",
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: radius.pill,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                shadowColor: "#0f1d30",
-                shadowOpacity: 0.08,
-                shadowRadius: 8,
-                shadowOffset: { width: 0, height: 2 },
-                elevation: 2,
-              }}
-            >
-              <View
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: radius.pill,
-                  backgroundColor: isLost ? colors.amberDot : colors.green,
-                }}
-              />
-              <Text
-                style={{
-                  fontSize: 11.5,
-                  lineHeight: 15,
-                  fontWeight: "700",
-                  color: colors.ink,
-                }}
-              >
-                {isLost ? "Mất đồ" : "Nhặt được"}
-              </Text>
-            </View>
-          )}
-        </View>
-        <View style={[styles.reportContent, compact && { paddingTop: 0 }]}>
-          {compact && (
-            <View style={[styles.row, { justifyContent: "space-between" }]}>
-              <Text
-                style={[
-                  styles.pill,
-                  {
-                    fontSize: 11.5,
-                    lineHeight: 16,
-                    fontWeight: "600",
-                    paddingVertical: 3,
-                    backgroundColor: isLost
-                      ? colors.amberSoft
-                      : colors.greenSoft,
-                    color: isLost ? colors.amber : colors.green,
-                  },
-                ]}
-              >
-                {isLost ? "Mất đồ" : "Nhặt được"}
-              </Text>
-              <Text style={[styles.muted, { fontSize: 12 }]}>
-                {categories[report.category]}
-              </Text>
-            </View>
-          )}
-          <Text
-            accessibilityRole="header"
-            aria-level={3}
-            style={{
-              fontSize: compact ? 15 : 14.5,
-              lineHeight: 20,
-              fontWeight: "700",
-              color: hovered ? colors.green : colors.ink,
-            }}
-            numberOfLines={2}
-          >
-            {report.title}
-          </Text>
-          {Boolean(report.reasons?.length) && (
-            <View
-              style={{
-                flexDirection: "row",
-                flexWrap: "wrap",
-                gap: 5,
-                marginTop: 2,
-              }}
-            >
-              {report.reasons!.slice(0, 3).map((reason) => (
-                <View
-                  key={reason}
-                  style={{
-                    backgroundColor: colors.greenSoft,
-                    borderRadius: radius.pill,
-                    paddingHorizontal: 8,
-                    paddingVertical: 2,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
-                  <Icon name="sparkles" size={11} color={colors.green} />
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      lineHeight: 15,
-                      fontWeight: "600",
-                      color: colors.green,
-                    }}
-                  >
-                    {reason}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
+        {!compact && (
           <View
             style={{
               flexDirection: "row",
@@ -834,32 +945,250 @@ export function ReportCard({
               gap: space.sm,
             }}
           >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <StatusBadge
+                label={isLost ? tr("Mất đồ", "Lost") : tr("Nhặt được", "Found")}
+                tone={isLost ? "amber" : "emerald"}
+              />
+              <View
+                style={{
+                  backgroundColor: c.surface,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                  borderRadius: 5,
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 11,
+                    lineHeight: 14,
+                    fontWeight: "600",
+                    color: c.muted,
+                  }}
+                >
+                  {categoryLabel(report.category)}
+                </Text>
+              </View>
+            </View>
             <Text
-              style={[styles.muted, { fontSize: 12.5, flex: 1 }]}
-              numberOfLines={1}
+              style={{
+                fontFamily: font.mono,
+                fontSize: 11.5,
+                color: c.muted,
+              }}
             >
-              {report.area || "Chưa có khu vực"}
+              {dateText}
             </Text>
-            {!compact && (
-              <Text style={[styles.muted, { fontSize: 12 }]}>
-                {report.occurred_at
-                  ? new Date(report.occurred_at).toLocaleDateString("vi-VN")
-                  : ""}
-                {report.status && report.status !== "open"
-                  ? ` · ${states[report.status]}`
-                  : ""}
+          </View>
+        )}
+
+        <View
+          style={
+            editorial
+              ? { flexDirection: "row", gap: 14, alignItems: "flex-start", flex: 1 }
+              : compact
+                ? { flexDirection: "row", gap: 12, alignItems: "center", flex: 1 }
+                : { gap: 12, flex: 1 }
+          }
+        >
+          {(!editorial || Boolean(thumbnailId)) && (
+            <View
+              style={{
+                borderRadius: compact ? radius.sm : radius.control,
+                borderWidth: 1,
+                borderColor: c.line,
+                overflow: "hidden",
+              }}
+            >
+              <View
+                style={
+                  hovered && !compact && Platform.OS === "web"
+                    ? { transform: [{ scale: 1.035 }] }
+                    : undefined
+                }
+              >
+                {thumbnailId ? (
+                  <PrivatePhoto
+                    key={thumbnailId}
+                    id={thumbnailId}
+                    style={thumbnailStyle}
+                    label={`${tr("Ảnh bài đăng", "Report photo")}: ${report.title}`}
+                    fallback={
+                      <ReportPlaceholder
+                        category={report.category}
+                        compact={compact || editorial}
+                      />
+                    }
+                  />
+                ) : (
+                  <ReportPlaceholder
+                    category={report.category}
+                    compact={compact || editorial}
+                  />
+                )}
+              </View>
+            </View>
+          )}
+
+          <View style={s.reportContent}>
+            {compact && (
+              <View style={[s.row, { justifyContent: "space-between" }]}>
+                <StatusBadge
+                  label={isLost ? tr("Mất đồ", "Lost") : tr("Nhặt được", "Found")}
+                  tone={isLost ? "amber" : "emerald"}
+                />
+                <Text style={[s.muted, { fontSize: 11.5 }]}>
+                  {categoryLabel(report.category)}
+                </Text>
+              </View>
+            )}
+            <Text
+              accessibilityRole="header"
+              aria-level={3}
+              style={{
+                fontSize: compact ? 14 : 16,
+                lineHeight: compact ? 20 : 22,
+                fontWeight: "700",
+                letterSpacing: -0.2,
+                color: c.ink,
+              }}
+              numberOfLines={2}
+            >
+              {report.title}
+            </Text>
+            {!compact && Boolean(report.description) && (
+              <Text
+                style={[s.muted, { fontSize: 13.5, lineHeight: 20 }]}
+                numberOfLines={2}
+              >
+                {report.description}
               </Text>
+            )}
+            {Boolean(report.reasons?.length) && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  gap: 5,
+                  marginTop: 2,
+                }}
+              >
+                {report.reasons!.slice(0, 3).map((reason) => (
+                  <View
+                    key={reason}
+                    style={{
+                      backgroundColor: c.surface,
+                      borderWidth: 1,
+                      borderColor: c.line,
+                      borderRadius: 5,
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 4,
+                    }}
+                  >
+                    <Icon name="sparkles" size={10} color={c.emerald} />
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        lineHeight: 15,
+                        fontWeight: "600",
+                        color: c.ink,
+                      }}
+                    >
+                      {reasonLabel(reason)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             )}
           </View>
         </View>
+
+        {!compact && (
+          <View
+            style={{
+              marginTop: "auto",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: space.sm,
+              paddingTop: 10,
+              borderTopWidth: 1,
+              borderTopColor: c.line,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                flex: 1,
+                minWidth: 0,
+              }}
+            >
+              <View
+                style={{
+                  width: 20,
+                  height: 20,
+                  borderRadius: 4,
+                  backgroundColor: c.surface,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Icon name="pin" size={11} color={c.muted} />
+              </View>
+              <Text
+                style={[s.muted, { fontSize: 12.5, flex: 1 }]}
+                numberOfLines={1}
+              >
+                {report.area || tr("Chưa có khu vực", "No area specified")}
+              </Text>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              {report.status && report.status !== "open" && (
+                <Text style={[s.muted, { fontSize: 12 }]}>
+                  {stateLabel(report.status)} ·{" "}
+                </Text>
+              )}
+              <View
+                style={
+                  hovered && Platform.OS === "web"
+                    ? { transform: [{ translateX: 4 }] }
+                    : undefined
+                }
+              >
+                <Text
+                  style={[
+                    s.muted,
+                    {
+                      fontSize: 12,
+                      fontWeight: "600",
+                      color: hovered ? c.ink : c.muted,
+                    },
+                  ]}
+                >
+                  {tr("Chi tiết →", "Details →")}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
       </Pressable>
     </Link>
   );
 }
+
 export function PrivatePhoto({
   id,
   style,
-  label = "Ảnh đồ vật riêng tư",
+  label,
   fallback,
 }: {
   id: string;
@@ -867,6 +1196,9 @@ export function PrivatePhoto({
   label?: string;
   fallback?: ReactNode;
 }) {
+  const s = useStyles();
+  const { tr } = useI18n();
+  const resolvedLabel = label ?? tr("Ảnh đồ vật riêng tư", "Private item photo");
   const [photo, setPhoto] = useState({ id: "", uri: "", failed: false });
   const uri = photo.id === id ? photo.uri : "";
   const failed = photo.id === id && photo.failed;
@@ -896,16 +1228,18 @@ export function PrivatePhoto({
   return uri && !failed ? (
     <Image
       source={{ uri }}
-      style={style || styles.photo}
+      style={style || s.photo}
       resizeMode="cover"
-      accessibilityLabel={label}
+      accessibilityLabel={resolvedLabel}
       onError={() => setPhoto({ id, uri: "", failed: true })}
     />
   ) : fallback ? (
     <>{fallback}</>
   ) : (
-    <Text style={styles.muted}>
-      {failed ? "Không tải được ảnh" : "Đang tải ảnh…"}
+    <Text style={s.muted}>
+      {failed
+        ? tr("Không tải được ảnh", "Failed to load photo")
+        : tr("Đang tải ảnh…", "Loading photo…")}
     </Text>
   );
 }
@@ -920,6 +1254,8 @@ export function DateTimeFields({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const s = useStyles();
+  const { tr } = useI18n();
   const initial = value ? new Date(value) : null;
   const formatDate = (d: Date) =>
     `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
@@ -931,7 +1267,6 @@ export function DateTimeFields({
   const [time, setTime] = useState(
     initial && !isNaN(initial.getTime()) ? formatTime(initial) : "",
   );
-  // Sync an externally loaded date while preserving partial user input.
   const [previousValue, setPreviousValue] = useState(value);
   if (previousValue !== value) {
     setPreviousValue(value);
@@ -964,28 +1299,28 @@ export function DateTimeFields({
     onChange(d.toISOString());
   }
   return (
-    <View style={styles.row}>
+    <View style={s.row}>
       <View style={{ flexGrow: 1, minWidth: 150 }}>
         <Field
-          label={`${label} · ngày`}
+          label={`${label} · ${tr("ngày", "date")}`}
           placeholder="DD/MM/YYYY"
           value={day}
           maxLength={10}
-          onChangeText={(s) => {
-            setDay(s);
-            emit(s, time);
+          onChangeText={(str) => {
+            setDay(str);
+            emit(str, time);
           }}
         />
       </View>
       <View style={{ flexGrow: 1, minWidth: 120 }}>
         <Field
-          label={`${label} · giờ`}
+          label={`${label} · ${tr("giờ", "time")}`}
           placeholder="HH:mm"
           value={time}
           maxLength={5}
-          onChangeText={(s) => {
-            setTime(s);
-            emit(day, s);
+          onChangeText={(str) => {
+            setTime(str);
+            emit(day, str);
           }}
         />
       </View>
@@ -993,7 +1328,7 @@ export function DateTimeFields({
   );
 }
 
-/** Accessible pagination bar with smart page-number ellipsis. */
+/** Accessible pagination bar with crisp 6px square controls. */
 export function Pagination({
   page,
   totalPages,
@@ -1007,6 +1342,9 @@ export function Pagination({
   busy?: boolean;
   onChange: (nextPage: number) => void;
 }) {
+  const { colors: c } = useTheme();
+  const { tr } = useI18n();
+  const s = useStyles();
   if (totalPages <= 1) return null;
 
   const pages: (number | "ellipsis")[] = [];
@@ -1027,9 +1365,9 @@ export function Pagination({
         marginTop: space.md,
         paddingTop: space.lg,
         borderTopWidth: 1,
-        borderTopColor: colors.line,
+        borderTopColor: c.line,
         alignItems: "center",
-        gap: space.md,
+        gap: space.sm,
       }}
     >
       <View
@@ -1038,117 +1376,122 @@ export function Pagination({
           flexWrap: "wrap",
           alignItems: "center",
           justifyContent: "center",
-          gap: space.sm,
+          gap: 6,
         }}
       >
-        <Pressable
+        <ScalePressable
+          scaleTo={0.98}
           accessibilityRole="button"
-          accessibilityLabel="Trang trước"
+          accessibilityLabel={tr("Trang trước", "Previous page")}
           accessibilityState={{ disabled: busy || page <= 1 }}
           disabled={busy || page <= 1}
           onPress={() => onChange(page - 1)}
           style={({ pressed }) => ({
-            minHeight: 40,
-            paddingHorizontal: 14,
-            borderRadius: radius.pill,
-            backgroundColor: colors.surface,
+            minHeight: 34,
+            paddingHorizontal: 12,
+            borderRadius: radius.sm,
+            backgroundColor: c.card,
             borderWidth: 1,
-            borderColor: colors.line,
+            borderColor: c.line,
             flexDirection: "row",
             alignItems: "center",
             gap: 6,
-            opacity: busy || page <= 1 ? 0.42 : pressed ? 0.75 : 1,
+            opacity: busy || page <= 1 ? 0.38 : pressed ? 0.75 : 1,
           })}
         >
-          <Icon name="arrowLeft" size={15} color={colors.ink} />
-          <Text style={{ fontSize: 13.5, fontWeight: "600", color: colors.ink }}>
-            Trước
+          <Icon name="arrowLeft" size={14} color={c.ink} />
+          <Text style={{ fontSize: 13, fontWeight: "600", color: c.ink }}>
+            {tr("Trước", "Prev")}
           </Text>
-        </Pressable>
+        </ScalePressable>
 
         {pages.map((item, idx) =>
           item === "ellipsis" ? (
             <Text
               key={`e-${idx}`}
               style={{
-                paddingHorizontal: 6,
-                fontSize: 14,
-                color: colors.muted,
-                fontWeight: "600",
+                paddingHorizontal: 4,
+                fontSize: 13,
+                color: c.muted,
+                fontFamily: font.mono,
               }}
             >
               …
             </Text>
           ) : (
-            <Pressable
+            <ScalePressable
               key={item}
+              scaleTo={0.97}
               accessibilityRole="button"
-              accessibilityLabel={`Trang ${item}`}
+              accessibilityLabel={`${tr("Trang", "Page")} ${item}`}
               accessibilityState={{ selected: item === page, disabled: busy }}
               disabled={busy || item === page}
               onPress={() => onChange(item)}
               style={({ pressed }) => ({
-                minWidth: 40,
-                minHeight: 40,
-                paddingHorizontal: 12,
-                borderRadius: radius.pill,
+                minWidth: 34,
+                minHeight: 34,
+                paddingHorizontal: 10,
+                borderRadius: radius.sm,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor:
                   item === page
-                    ? colors.green
+                    ? c.green
                     : pressed
-                      ? colors.surfaceHover
-                      : colors.surface,
+                      ? c.surfaceHover
+                      : c.card,
                 borderWidth: 1,
-                borderColor: item === page ? colors.green : "transparent",
+                borderColor: item === page ? c.green : c.line,
                 opacity: busy && item !== page ? 0.55 : 1,
               })}
             >
               <Text
                 style={{
-                  fontSize: 13.5,
-                  fontWeight: item === page ? "700" : "600",
-                  color: item === page ? colors.card : colors.ink,
+                  fontFamily: font.mono,
+                  fontSize: 12.5,
+                  fontWeight: item === page ? "700" : "500",
+                  color: item === page ? c.onPrimary : c.ink,
                 }}
               >
                 {item}
               </Text>
-            </Pressable>
+            </ScalePressable>
           ),
         )}
 
-        <Pressable
+        <ScalePressable
+          scaleTo={0.98}
           accessibilityRole="button"
-          accessibilityLabel="Trang sau"
+          accessibilityLabel={tr("Trang sau", "Next page")}
           accessibilityState={{ disabled: busy || page >= totalPages }}
           disabled={busy || page >= totalPages}
           onPress={() => onChange(page + 1)}
           style={({ pressed }) => ({
-            minHeight: 40,
-            paddingHorizontal: 14,
-            borderRadius: radius.pill,
-            backgroundColor: colors.surface,
+            minHeight: 34,
+            paddingHorizontal: 12,
+            borderRadius: radius.sm,
+            backgroundColor: c.card,
             borderWidth: 1,
-            borderColor: colors.line,
+            borderColor: c.line,
             flexDirection: "row",
             alignItems: "center",
             gap: 6,
-            opacity: busy || page >= totalPages ? 0.42 : pressed ? 0.75 : 1,
+            opacity: busy || page >= totalPages ? 0.38 : pressed ? 0.75 : 1,
           })}
         >
-          <Text style={{ fontSize: 13.5, fontWeight: "600", color: colors.ink }}>
-            Sau
+          <Text style={{ fontSize: 13, fontWeight: "600", color: c.ink }}>
+            {tr("Sau", "Next")}
           </Text>
-          <Icon name="arrowRight" size={15} color={colors.ink} />
-        </Pressable>
+          <Icon name="arrowRight" size={14} color={c.ink} />
+        </ScalePressable>
       </View>
 
-      <Text style={[styles.muted, { fontSize: 12.5 }]}>
-        Trang {page} / {totalPages}
-        {typeof totalItems === "number" ? ` · Tổng ${totalItems} mục` : ""}
+      <Text style={[s.muted, { fontSize: 12, fontFamily: font.mono }]}>
+        {tr("Trang", "Page")} {page}/{totalPages}
+        {typeof totalItems === "number"
+          ? ` · ${totalItems} ${tr("mục", "items")}`
+          : ""}
       </Text>
     </View>
   );
 }
-

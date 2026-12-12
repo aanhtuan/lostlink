@@ -1,21 +1,38 @@
 import { useCallback, useState } from "react";
-import { Text } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Link, useFocusEffect } from "expo-router";
 import { supabase, unwrap, states, type Claim } from "../src/client";
+import { breakpoints, font, space, useTheme } from "../src/theme";
+import { Icon } from "../src/icons";
+import { FadeInView } from "../src/motion";
 import {
   Card,
   EmptyState,
   ErrorText,
   Gate,
   Page,
-  styles,
+  StatusBadge,
   useAction,
+  useI18n,
+  useStyles,
 } from "../src/ui";
+
 export default function Claims() {
+  const { tr } = useI18n();
   return (
     <Page
-      title="Yêu cầu và giao trả"
-      subtitle="Theo dõi yêu cầu nhận đồ, trao đổi và các lịch hẹn của bạn."
+      title={tr("Yêu cầu và giao trả", "Claims & Handover")}
+      subtitle={tr(
+        "Theo dõi yêu cầu nhận đồ, trao đổi và các lịch hẹn của bạn.",
+        "Track your ownership claims, private messages, and handover appointments.",
+      )}
     >
       <Gate>
         <List />
@@ -23,9 +40,97 @@ export default function Claims() {
     </Page>
   );
 }
+
+function statusTone(status: string): "primary" | "amber" | "red" | "neutral" {
+  if (status === "approved" || status === "completed") return "primary";
+  if (status === "pending") return "amber";
+  if (status === "disputed" || status === "rejected") return "red";
+  return "neutral";
+}
+
+function ClaimCardItem({ claim }: { claim: Claim }) {
+  const { colors } = useTheme();
+  const { tr, stateLabel } = useI18n();
+  const s = useStyles();
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+
+  return (
+    <Link
+      href={{ pathname: "/claim/[id]", params: { id: claim.id } }}
+      asChild
+    >
+      <Pressable
+        accessibilityRole="link"
+        onHoverIn={() => setHovered(true)}
+        onHoverOut={() => setHovered(false)}
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        style={StyleSheet.flatten([
+          s.card,
+          {
+            padding: space.lg,
+            gap: space.md,
+            backgroundColor: pressed ? colors.surface : colors.card,
+          },
+          hovered &&
+            Platform.OS === "web" && {
+              borderColor: colors.inputLine,
+              backgroundColor: colors.surface,
+            },
+        ])}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: space.sm,
+          }}
+        >
+          <StatusBadge
+            label={stateLabel(claim.status)}
+            tone={statusTone(claim.status)}
+            dot
+          />
+          <View style={hovered ? { transform: [{ translateX: 3 }] } : undefined}>
+            <Icon
+              name="chevronRight"
+              size={18}
+              color={hovered ? colors.ink : colors.muted}
+            />
+          </View>
+        </View>
+        <View style={{ gap: 4 }}>
+          <Text
+            accessibilityRole="header"
+            aria-level={2}
+            style={[s.h2, { fontSize: 16.5, color: colors.ink }]}
+          >
+            {tr("Yêu cầu", "Claim")}{" "}
+            <Text style={{ fontFamily: font.mono, fontSize: 15 }}>
+              #{claim.id.slice(0, 8)}
+            </Text>
+          </Text>
+          <Text style={s.muted}>
+            {tr(
+              "Mở để xem bằng chứng, trao đổi và lịch hẹn giao trả →",
+              "Open to view proof, conversation, and handover schedule →",
+            )}
+          </Text>
+        </View>
+      </Pressable>
+    </Link>
+  );
+}
+
 function List() {
+  const { width } = useWindowDimensions();
+  const { tr } = useI18n();
+  const twoCol = width >= breakpoints.tablet;
   const [rows, setRows] = useState<Claim[]>([]);
   const a = useAction();
+
   useFocusEffect(
     useCallback(() => {
       a.run(async () =>
@@ -40,6 +145,7 @@ function List() {
       );
     }, []),
   );
+
   return (
     <>
       <ErrorText error={a.error} />
@@ -47,24 +153,32 @@ function List() {
         <Card>
           <EmptyState
             icon="handshake"
-            title="Chưa có yêu cầu nhận đồ"
-            description="Các yêu cầu bạn gửi hoặc nhận sẽ xuất hiện tại đây."
+            title={tr("Chưa có yêu cầu nhận đồ", "No claims yet")}
+            description={tr(
+              "Các yêu cầu bạn gửi hoặc nhận sẽ xuất hiện tại đây.",
+              "Claims you submit or receive will appear here.",
+            )}
           />
         </Card>
       )}
-      {rows.map((c) => (
-        <Card key={c.id}>
-          <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-            {states[c.status]}
-          </Text>
-          <Link
-            href={{ pathname: "/claim/[id]", params: { id: c.id } }}
-            style={styles.text}
+      <View
+        style={{
+          flexDirection: twoCol ? "row" : "column",
+          flexWrap: "wrap",
+          gap: space.lg,
+        }}
+      >
+        {rows.map((c, index) => (
+          <FadeInView
+            key={c.id}
+            delay={Math.min(index * 40, 240)}
+            duration={280}
+            style={{ width: twoCol ? "48.6%" : "100%" }}
           >
-            Mở yêu cầu {c.id.slice(0, 8)} →
-          </Link>
-        </Card>
-      ))}
+            <ClaimCardItem claim={c} />
+          </FadeInView>
+        ))}
+      </View>
     </>
   );
 }

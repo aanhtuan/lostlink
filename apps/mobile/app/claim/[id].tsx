@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -23,7 +23,14 @@ import { AccountAccountability } from "../../src/Accountability";
 import { Handover } from "../../src/Handover";
 import { Icon, type IconName } from "../../src/icons";
 import { verificationHints } from "../../src/privacy";
-import { breakpoints, colors, radius, space } from "../../src/theme";
+import {
+  breakpoints,
+  radius,
+  space,
+  useTheme,
+  type ThemeColors,
+} from "../../src/theme";
+import { FadeInView } from "../../src/motion";
 import {
   DateTimeFields,
   Button,
@@ -33,8 +40,9 @@ import {
   Gate,
   Page,
   PrivatePhoto,
-  styles,
   useAction,
+  useI18n,
+  useStyles,
 } from "../../src/ui";
 
 type Message = {
@@ -52,7 +60,7 @@ type Meeting = {
 };
 type Participant = { id: string; display_name: string };
 
-function formatMeetingHeadline(iso: string) {
+function formatMeetingHeadline(iso: string, isEn = false) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const now = new Date();
@@ -60,13 +68,14 @@ function formatMeetingHeadline(iso: string) {
     d.getFullYear() === now.getFullYear() &&
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate();
-  const hhmm = d.toLocaleTimeString("vi-VN", {
+  const locale = isEn ? "en-GB" : "vi-VN";
+  const hhmm = d.toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
   });
   return sameDay
-    ? `Hôm nay, ${hhmm}`
-    : `${d.toLocaleDateString("vi-VN")}, ${hhmm}`;
+    ? `${isEn ? "Today" : "Hôm nay"}, ${hhmm}`
+    : `${d.toLocaleDateString(locale)}, ${hhmm}`;
 }
 
 function formatMessageTime(iso: string) {
@@ -98,6 +107,10 @@ export default function ClaimScreen() {
 
 function Content({ id }: { id: string }) {
   const { session } = useSession();
+  const { colors } = useTheme();
+  const { tr, isEn, stateLabel } = useI18n();
+  const styles = useStyles();
+  const chatStyles = useChatStyles(colors);
   const { width } = useWindowDimensions();
   const isDesktop = width >= breakpoints.desktop;
 
@@ -258,14 +271,17 @@ function Content({ id }: { id: string }) {
     return (
       <Card>
         <ErrorText error={a.error} />
-        <Text style={styles.text}>Đang tải yêu cầu…</Text>
+        <Text style={styles.text}>
+          {tr("Đang tải yêu cầu…", "Loading claim…")}
+        </Text>
       </Card>
     );
 
   const owner = report.owner_id === session!.user.id,
     approved = claim.status === "approved";
   const otherId = owner ? claim.claimant_id : report.owner_id;
-  const nameOf = (userId: string) => participantNames[userId] || "Người dùng";
+  const nameOf = (userId: string) =>
+    participantNames[userId] || tr("Người dùng", "Member");
   const otherName = nameOf(otherId);
   const activeMeeting =
     meeting?.status === "proposed" || meeting?.status === "accepted";
@@ -283,11 +299,13 @@ function Content({ id }: { id: string }) {
   const pendingDecisionBlock = owner && claim.status === "pending" && (
     <Card>
       <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-        Xét duyệt yêu cầu
+        {tr("Xét duyệt yêu cầu", "Review Claim")}
       </Text>
       <Text style={styles.muted}>
-        Kiểm tra bằng chứng riêng trước khi đồng ý. Mỗi tin chỉ có một yêu cầu
-        được chấp thuận.
+        {tr(
+          "Kiểm tra bằng chứng riêng trước khi đồng ý. Mỗi tin chỉ có một yêu cầu được chấp thuận.",
+          "Verify private proof before approving. Only one claim can be approved per report.",
+        )}
       </Text>
       <View
         style={{
@@ -297,7 +315,9 @@ function Content({ id }: { id: string }) {
           gap: 4,
         }}
       >
-        <Text style={styles.label}>Gợi ý đối chiếu trước khi duyệt</Text>
+        <Text style={styles.label}>
+          {tr("Gợi ý đối chiếu trước khi duyệt", "Verification checklist")}
+        </Text>
         {verificationHints(report.category).map((h) => (
           <Text key={h.label} style={styles.muted}>
             • {h.label}
@@ -306,7 +326,7 @@ function Content({ id }: { id: string }) {
       </View>
       <View style={styles.row}>
         <Button
-          title="Chấp thuận"
+          title={tr("Chấp thuận", "Approve")}
           disabled={a.busy}
           onPress={() =>
             a.run(() =>
@@ -315,7 +335,7 @@ function Content({ id }: { id: string }) {
           }
         />
         <Button
-          title="Từ chối"
+          title={tr("Từ chối", "Reject")}
           secondary
           disabled={a.busy}
           onPress={() =>
@@ -353,20 +373,22 @@ function Content({ id }: { id: string }) {
                     backgroundColor:
                       claim.status === "disputed"
                         ? colors.amberDot
-                        : colors.green,
+                        : colors.emerald,
                   },
                 ]}
               />
               <Text style={chatStyles.peerSub} numberOfLines={1}>
-                {owner ? "Người yêu cầu" : "Người đăng tin"} ·{" "}
-                {states[claim.status] || claim.status}
+                {owner
+                  ? tr("Người yêu cầu", "Claimant")
+                  : tr("Người đăng tin", "Report owner")}{" "}
+                · {stateLabel(claim.status)}
               </Text>
             </View>
           </View>
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Làm mới trạng thái"
+          accessibilityLabel={tr("Làm mới trạng thái", "Refresh status")}
           disabled={a.busy}
           onPress={() =>
             a.run(async () => {
@@ -380,7 +402,11 @@ function Content({ id }: { id: string }) {
           ]}
         >
           <Icon name="refresh" size={16} color={colors.muted} />
-          {isDesktop && <Text style={chatStyles.refreshText}>Làm mới</Text>}
+          {isDesktop && (
+            <Text style={chatStyles.refreshText}>
+              {tr("Làm mới", "Refresh")}
+            </Text>
+          )}
         </Pressable>
       </View>
 
@@ -419,8 +445,11 @@ function Content({ id }: { id: string }) {
                 </Text>
                 <Text style={chatStyles.reportSub} numberOfLines={1}>
                   {claim.status === "approved"
-                    ? "Yêu cầu nhận đồ đã được duyệt"
-                    : `Trạng thái: ${states[claim.status] || claim.status}`}
+                    ? tr(
+                        "Yêu cầu nhận đồ đã được duyệt",
+                        "Ownership claim approved",
+                      )
+                    : `${tr("Trạng thái", "Status")}: ${stateLabel(claim.status)}`}
                 </Text>
               </View>
               <Icon name="chevronRight" size={18} color={colors.muted} />
@@ -439,8 +468,8 @@ function Content({ id }: { id: string }) {
             <View style={chatStyles.meetingTopRow}>
               <Icon
                 name={meeting.status === "accepted" ? "checkCircle" : "calendar"}
-                size={16}
-                color={colors.green}
+                size={15}
+                color={colors.emerald}
               />
               <Text
                 accessibilityRole="header"
@@ -448,17 +477,18 @@ function Content({ id }: { id: string }) {
                 style={chatStyles.meetingKicker}
               >
                 {meeting.status === "accepted"
-                  ? "Lịch hẹn đã xác nhận"
-                  : `Lịch hẹn nhận đồ · ${states[meeting.status]}`}
+                  ? tr("Lịch hẹn đã xác nhận", "Confirmed appointment")
+                  : `${tr("Lịch hẹn nhận đồ", "Handover appointment")} · ${stateLabel(meeting.status)}`}
               </Text>
             </View>
             <Text style={chatStyles.meetingTime}>
-              {formatMeetingHeadline(meeting.scheduled_at)}
+              {formatMeetingHeadline(meeting.scheduled_at, isEn)}
             </Text>
             <View style={chatStyles.meetingPlaceRow}>
               <Icon name="pin" size={15} color={colors.muted} />
               <Text style={[styles.muted, { flex: 1 }]}>
-                {meeting.place} · {nameOf(meeting.proposer_id)} đề xuất
+                {meeting.place} · {nameOf(meeting.proposer_id)}{" "}
+                {tr("đề xuất", "proposed")}
               </Text>
             </View>
             {approved && activeMeeting && (
@@ -466,15 +496,21 @@ function Content({ id }: { id: string }) {
                 {meeting.status === "proposed" && (
                   <Text style={styles.muted}>
                     {meeting.proposer_id === session!.user.id
-                      ? `Đang chờ ${otherName} đồng ý lịch hẹn.`
-                      : `${nameOf(meeting.proposer_id)} đang chờ bạn đồng ý lịch hẹn.`}
+                      ? tr(
+                          `Đang chờ ${otherName} đồng ý lịch hẹn.`,
+                          `Waiting for ${otherName} to accept.`,
+                        )
+                      : tr(
+                          `${nameOf(meeting.proposer_id)} đang chờ bạn đồng ý lịch hẹn.`,
+                          `${nameOf(meeting.proposer_id)} is waiting for you to accept.`,
+                        )}
                   </Text>
                 )}
                 <View style={[styles.row, { gap: space.sm }]}>
                   {meeting.status === "proposed" &&
                     meeting.proposer_id !== session!.user.id && (
                       <Button
-                        title="Đồng ý lịch hẹn"
+                        title={tr("Đồng ý lịch hẹn", "Accept")}
                         disabled={a.busy}
                         onPress={() =>
                           a.run(() =>
@@ -487,13 +523,13 @@ function Content({ id }: { id: string }) {
                       />
                     )}
                   <Button
-                    title="Đề xuất lại lịch hẹn"
+                    title={tr("Đề xuất lại lịch hẹn", "Reschedule")}
                     secondary
                     disabled={a.busy || meetingFormOpen}
                     onPress={openMeetingForm}
                   />
                   <Button
-                    title="Hủy lịch hẹn"
+                    title={tr("Hủy lịch hẹn", "Cancel")}
                     secondary
                     disabled={a.busy}
                     onPress={() =>
@@ -544,16 +580,16 @@ function Content({ id }: { id: string }) {
                 <Text
                   style={[
                     chatStyles.senderLabel,
-                    isOwn && { color: "rgba(255, 255, 255, 0.8)" },
+                    isOwn && { color: colors.ownBubbleSub },
                   ]}
                 >
                   {nameOf(m.sender_id)}
-                  {isOwn ? " (bạn)" : ""}
+                  {isOwn ? tr(" (bạn)", " (you)") : ""}
                 </Text>
                 <Text
                   style={[
                     chatStyles.bubbleBody,
-                    isOwn && { color: colors.card },
+                    isOwn && { color: colors.onPrimary },
                   ]}
                 >
                   {m.body}
@@ -561,7 +597,7 @@ function Content({ id }: { id: string }) {
                 <Text
                   style={[
                     chatStyles.bubbleTime,
-                    isOwn && { color: "rgba(255, 255, 255, 0.78)" },
+                    isOwn && { color: colors.ownBubbleSub },
                   ]}
                 >
                   {formatMessageTime(m.created_at)}
@@ -579,29 +615,37 @@ function Content({ id }: { id: string }) {
               aria-level={3}
               style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}
             >
-              Đề xuất lịch nhận đồ
+              {tr("Đề xuất lịch nhận đồ", "Propose Appointment")}
             </Text>
             <Text style={styles.muted}>
-              Chọn nơi công cộng thuận tiện. {otherName} sẽ nhận được đề xuất
-              ngay trong cuộc trò chuyện.
+              {tr(
+                `Chọn nơi công cộng thuận tiện. ${otherName} sẽ nhận được đề xuất ngay trong cuộc trò chuyện.`,
+                `Pick a convenient public place. ${otherName} will receive the proposal right in the chat.`,
+              )}
             </Text>
             {activeMeeting && (
               <Text style={styles.muted}>
-                Gửi lịch mới sẽ thay thế lịch hiện tại. Hai bên cần đồng ý lịch
-                mới trước khi bàn giao.
+                {tr(
+                  "Gửi lịch mới sẽ thay thế lịch hiện tại. Hai bên cần đồng ý lịch mới trước khi bàn giao.",
+                  "Submitting a new proposal replaces the current schedule. Both sides must accept before handover.",
+                )}
               </Text>
             )}
             <Field
-              label="Địa điểm hẹn"
+              label={tr("Địa điểm hẹn", "Meeting place")}
               maxLength={200}
               value={place}
               onChangeText={setPlace}
             />
-            <DateTimeFields label="Lịch hẹn" value={time} onChange={setTime} />
+            <DateTimeFields
+              label={tr("Lịch hẹn", "Schedule")}
+              value={time}
+              onChange={setTime}
+            />
             <ErrorText error={a.error} />
             <View style={styles.row}>
               <Button
-                title="Gửi đề xuất lịch hẹn"
+                title={tr("Gửi đề xuất lịch hẹn", "Send proposal")}
                 icon="calendar"
                 disabled={a.busy || place.trim().length < 3 || !time}
                 onPress={() =>
@@ -623,7 +667,7 @@ function Content({ id }: { id: string }) {
                 }
               />
               <Button
-                title="Đóng biểu mẫu"
+                title={tr("Đóng biểu mẫu", "Close")}
                 secondary
                 disabled={a.busy}
                 onPress={() => setMeetingFormOpen(false)}
@@ -667,8 +711,8 @@ function Content({ id }: { id: string }) {
             </Pressable>
           )}
           <TextInput
-            accessibilityLabel="Tin nhắn"
-            placeholder={`Nhắn cho ${otherName}…`}
+            accessibilityLabel={tr("Tin nhắn", "Message")}
+            placeholder={tr(`Nhắn cho ${otherName}…`, `Message ${otherName}…`)}
             placeholderTextColor={colors.placeholder}
             selectionColor={colors.green}
             value={body}
@@ -679,7 +723,7 @@ function Content({ id }: { id: string }) {
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Gửi tin nhắn"
+            accessibilityLabel={tr("Gửi tin nhắn", "Send message")}
             disabled={a.busy || !body.trim()}
             onPress={() => a.run(sendMessage)}
             style={({ pressed }) => [
@@ -688,7 +732,7 @@ function Content({ id }: { id: string }) {
               pressed && { backgroundColor: colors.greenHover },
             ]}
           >
-            <Icon name="send" size={18} color={colors.card} />
+            <Icon name="send" size={18} color={colors.onPrimary} />
           </Pressable>
         </View>
       )}
@@ -702,7 +746,7 @@ function Content({ id }: { id: string }) {
       {Boolean(evidence) && (
         <Card>
           <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-            Bằng chứng riêng
+            {tr("Bằng chứng riêng", "Private Proof")}
           </Text>
           <Text style={styles.text}>{evidence}</Text>
           {Boolean(photos.length) && (
@@ -713,14 +757,17 @@ function Content({ id }: { id: string }) {
             </View>
           )}
           <Text style={styles.muted}>
-            Không đưa bằng chứng này vào tin công khai.
+            {tr(
+              "Không đưa bằng chứng này vào tin công khai.",
+              "Never share this proof in public reports.",
+            )}
           </Text>
         </Card>
       )}
 
       {!owner && ["pending", "approved"].includes(claim.status) && (
         <Button
-          title="Rút yêu cầu nhận đồ"
+          title={tr("Rút yêu cầu nhận đồ", "Withdraw claim")}
           secondary
           fullWidth
           disabled={a.busy}
@@ -733,10 +780,10 @@ function Content({ id }: { id: string }) {
       {["approved", "completed"].includes(claim.status) && (
         <Card>
           <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-            Báo cáo vấn đề bàn giao
+            {tr("Báo cáo vấn đề bàn giao", "Report Handover Issue")}
           </Text>
           <Field
-            label="Nội dung tranh chấp"
+            label={tr("Nội dung tranh chấp", "Issue details")}
             value={reason}
             onChangeText={setReason}
             multiline
@@ -745,8 +792,11 @@ function Content({ id }: { id: string }) {
           <Button
             title={
               owner
-                ? "Báo cáo vấn đề giao trả"
-                : "Tôi chưa nhận được đồ / Báo cáo vấn đề"
+                ? tr("Báo cáo vấn đề giao trả", "Report handover issue")
+                : tr(
+                    "Tôi chưa nhận được đồ / Báo cáo vấn đề",
+                    "Item not received / Report issue",
+                  )
             }
             secondary
             disabled={a.busy || reason.trim().length < 10}
@@ -767,8 +817,10 @@ function Content({ id }: { id: string }) {
       {claim.status === "disputed" && (
         <Card>
           <Text style={styles.text}>
-            Giao trả đang tạm dừng để quản trị viên xem xét. Không thể hoàn tất
-            trong thời gian này.
+            {tr(
+              "Giao trả đang tạm dừng để quản trị viên xem xét. Không thể hoàn tất trong thời gian này.",
+              "Handover is paused for administrator review and cannot be completed during this period.",
+            )}
           </Text>
         </Card>
       )}
@@ -776,11 +828,13 @@ function Content({ id }: { id: string }) {
       {claim.status === "completed" && (
         <Card>
           <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-            Giao trả đã hoàn tất
+            {tr("Giao trả đã hoàn tất", "Handover Completed")}
           </Text>
           <Text style={styles.muted}>
-            Lịch sử bàn giao được lưu lại. Nếu chưa nhận được đồ hoặc có vấn đề,
-            bạn vẫn có thể báo cáo để được xem xét.
+            {tr(
+              "Lịch sử bàn giao được lưu lại. Nếu chưa nhận được đồ hoặc có vấn đề, bạn vẫn có thể báo cáo để được xem xét.",
+              "Handover history is recorded. If you did not receive the item or encountered an issue, you can still report it for review.",
+            )}
           </Text>
         </Card>
       )}
@@ -788,7 +842,8 @@ function Content({ id }: { id: string }) {
   );
 
   return (
-    <View
+    <FadeInView
+      duration={280}
       style={[
         chatStyles.layout,
         isDesktop && { flexDirection: "row", alignItems: "flex-start" },
@@ -801,11 +856,14 @@ function Content({ id }: { id: string }) {
       <View style={isDesktop ? { width: 380, flexShrink: 0 } : { width: "100%" }}>
         {sidePanel}
       </View>
-    </View>
+    </FadeInView>
   );
 }
 
-const chatStyles = StyleSheet.create({
+function useChatStyles(colors: ThemeColors) {
+  return useMemo(
+    () =>
+      StyleSheet.create({
   layout: {
     width: "100%",
     maxWidth: 1184,
@@ -814,7 +872,7 @@ const chatStyles = StyleSheet.create({
   },
   shell: {
     backgroundColor: colors.card,
-    borderRadius: 20,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.line,
     overflow: "hidden",
@@ -838,20 +896,22 @@ const chatStyles = StyleSheet.create({
     minWidth: 0,
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    backgroundColor: "#efe5d8",
+    width: 34,
+    height: 34,
+    borderRadius: radius.sm,
+    backgroundColor: colors.avatarBg,
+    borderWidth: 1,
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "700",
-    color: "#6b5239",
+    color: colors.avatarInk,
   },
   peerName: {
-    fontSize: 16,
+    fontSize: 15.5,
     lineHeight: 22,
     fontWeight: "700",
     color: colors.ink,
@@ -862,9 +922,9 @@ const chatStyles = StyleSheet.create({
     gap: 6,
   },
   statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radius.pill,
+    width: 6,
+    height: 6,
+    borderRadius: 2,
   },
   peerSub: {
     fontSize: 12.5,
@@ -876,10 +936,12 @@ const chatStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.sm,
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
   },
   refreshText: {
     fontSize: 12.5,
@@ -897,21 +959,25 @@ const chatStyles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   reportThumb: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: radius.sm,
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
   },
   reportThumbFallback: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: radius.sm,
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
   },
   reportTitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     lineHeight: 20,
     fontWeight: "700",
     color: colors.ink,
@@ -922,14 +988,14 @@ const chatStyles = StyleSheet.create({
     color: colors.muted,
   },
   canvas: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bg,
     padding: 18,
     gap: 16,
     minHeight: 320,
   },
   meetingCard: {
     backgroundColor: colors.card,
-    borderRadius: 18,
+    borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.line,
     padding: 16,
@@ -941,15 +1007,17 @@ const chatStyles = StyleSheet.create({
     gap: 7,
   },
   meetingKicker: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 11.5,
+    lineHeight: 16,
     fontWeight: "700",
-    color: colors.green,
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+    color: colors.emerald,
   },
   meetingTime: {
-    fontSize: 21,
-    lineHeight: 28,
-    fontWeight: "800",
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "700",
     letterSpacing: -0.4,
     color: colors.ink,
   },
@@ -971,9 +1039,9 @@ const chatStyles = StyleSheet.create({
   },
   bubble: {
     maxWidth: "82%",
-    paddingHorizontal: 15,
-    paddingVertical: 11,
-    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
     gap: 4,
   },
   otherBubble: {
@@ -981,12 +1049,12 @@ const chatStyles = StyleSheet.create({
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,
-    borderTopLeftRadius: 6,
+    borderTopLeftRadius: 3,
   },
   ownBubble: {
     alignSelf: "flex-end",
     backgroundColor: colors.green,
-    borderTopRightRadius: 6,
+    borderTopRightRadius: 3,
   },
   senderLabel: {
     fontSize: 11.5,
@@ -995,7 +1063,7 @@ const chatStyles = StyleSheet.create({
     color: colors.muted,
   },
   bubbleBody: {
-    fontSize: 15,
+    fontSize: 14.5,
     lineHeight: 22,
     color: colors.ink,
   },
@@ -1008,40 +1076,47 @@ const chatStyles = StyleSheet.create({
   composerBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 10,
     backgroundColor: colors.card,
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },
   composerPlus: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
   },
   composerInput: {
     flex: 1,
-    minHeight: 42,
+    minHeight: 36,
     maxHeight: 112,
     backgroundColor: colors.surface,
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    fontSize: 14.5,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.control,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
     lineHeight: 20,
     color: colors.ink,
   },
   sendBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.pill,
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
     backgroundColor: colors.green,
     alignItems: "center",
     justifyContent: "center",
   },
-});
+      }),
+    [colors],
+  );
+}
 

@@ -14,8 +14,9 @@ import {
   Field,
   Gate,
   Page,
-  styles,
   useAction,
+  useI18n,
+  useStyles,
 } from "../src/ui";
 type Abuse = {
   id: string;
@@ -34,14 +35,19 @@ type Audit = {
   created_at: string;
 };
 export default function Admin() {
+  const styles = useStyles();
+  const { tr } = useI18n();
   return (
-    <Page title="Quản trị LostLink">
+    <Page title={tr("Quản trị LostLink", "LostLink Admin")}>
       <Gate>
         {Platform.OS === "web" ? (
           <Panel />
         ) : (
           <Text style={styles.text}>
-            Vui lòng mở trang quản trị bằng bản Web.
+            {tr(
+              "Vui lòng mở trang quản trị bằng bản Web.",
+              "Please open the admin console on Web.",
+            )}
           </Text>
         )}
       </Gate>
@@ -49,6 +55,8 @@ export default function Admin() {
   );
 }
 function Panel() {
+  const styles = useStyles();
+  const { tr, dateLocale } = useI18n();
   const [allowed, setAllowed] = useState(false),
     [abuse, setAbuse] = useState<Abuse[]>([]),
     [users, setUsers] = useState<Profile[]>([]),
@@ -119,26 +127,31 @@ function Panel() {
         <>
           <Card>
             <Text accessibilityRole="header" style={styles.h2}>
-              Lý do thao tác
+              {tr("Lý do thao tác", "Action Reason")}
             </Text>
             <Field
-              label="Ghi chú quản trị (được ghi nhật ký)"
+              label={tr(
+                "Ghi chú quản trị (được ghi nhật ký)",
+                "Admin note (recorded in audit log)",
+              )}
               value={note}
               onChangeText={setNote}
               multiline
             />
             <Button
-              title="Làm mới bảng quản trị"
+              title={tr("Làm mới bảng quản trị", "Refresh admin console")}
               secondary
               disabled={a.busy}
               onPress={() => a.run(load)}
             />
           </Card>
           <Text accessibilityRole="header" style={styles.h2}>
-            Báo cáo và tranh chấp
+            {tr("Báo cáo và tranh chấp", "Reports & Disputes")}
           </Text>
           {!abuse.length && (
-            <Text style={styles.muted}>Không có báo cáo đang chờ.</Text>
+            <Text style={styles.muted}>
+              {tr("Không có báo cáo đang chờ.", "No pending reports.")}
+            </Text>
           )}
           {abuse.map((x) => (
             <Card key={x.id}>
@@ -223,7 +236,7 @@ function Panel() {
                 {x.action} · {x.note}
               </Text>
               <Text style={styles.muted}>
-                {x.target} · {new Date(x.created_at).toLocaleString("vi-VN")}
+                {x.target} · {new Date(x.created_at).toLocaleString(dateLocale)}
               </Text>
             </Card>
           ))}
