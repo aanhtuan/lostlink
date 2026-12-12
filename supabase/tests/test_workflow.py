@@ -446,4 +446,35 @@ def test_long_text_search_is_truncated_to_pretrained_context(users):
         timeout=90,
     )
     assert result.is_success, result.text
-    assert result.json()["model"].endswith(":pad64-mean-v1")
+    assert result.json()["model"].endswith(":pad64-salience-v2")
+
+
+def test_ai_match_radar_notifies_once_and_returns_reasons(users):
+    owner, claimant, *_ = users
+    lost_id = report(claimant, "LOST")
+    found_id = report(owner, "FOUND")
+    vector = "[" + ",".join(["0", "1"] + ["0"] * 766) + "]"
+    with psycopg.connect(DB, autocommit=True) as db:
+        for rid in (lost_id, found_id):
+            token = uuid.uuid4()
+            job = db.execute(
+                "update public.ai_jobs set status='running',lease_token=%s,lease_until=now()+interval '5 minutes' where report_id=%s returning id",
+                (token, rid),
+            ).fetchone()[0]
+            db.execute("set role lostlink_worker")
+            assert db.execute(
+                "select public.finish_ai_job(%s,%s,%s::extensions.vector,%s::extensions.vector,%s::extensions.vector,%s)",
+                (job, token, vector, vector, vector, "radar-test-model"),
+            ).fetchone()[0]
+            db.execute("reset role")
+
+    notices = read(claimant, "notifications", f"&report_id=eq.{found_id}")
+    assert len(notices) == 1
+    assert "Gợi ý AI mới" in notices[0]["title"]
+
+    suggestions = rpc(claimant, "get_suggestions", {"p_report_id": lost_id})
+    matched = [s for s in suggestions if s["id"] == found_id]
+    assert matched
+    assert "Tương đồng hình ảnh" in matched[0]["reasons"]
+    assert "Cùng danh mục" in matched[0]["reasons"]
+

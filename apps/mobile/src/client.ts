@@ -109,6 +109,7 @@ export type Report = {
   hidden: boolean;
   ai_status: string;
   revision: number;
+  reasons?: string[];
 };
 export type Claim = {
   id: string;
