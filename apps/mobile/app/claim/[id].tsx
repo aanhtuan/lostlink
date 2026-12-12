@@ -13,7 +13,6 @@ import {
   supabase,
   unwrap,
   rpc,
-  states,
   type Claim,
   type Media,
   type Report,
@@ -279,6 +278,9 @@ function Content({ id }: { id: string }) {
 
   const owner = report.owner_id === session!.user.id,
     approved = claim.status === "approved";
+  const isLost = report.kind === "LOST";
+  const holder =
+    (isLost ? claim.claimant_id : report.owner_id) === session!.user.id;
   const otherId = owner ? claim.claimant_id : report.owner_id;
   const nameOf = (userId: string) =>
     participantNames[userId] || tr("Người dùng", "Member");
@@ -299,13 +301,20 @@ function Content({ id }: { id: string }) {
   const pendingDecisionBlock = owner && claim.status === "pending" && (
     <Card>
       <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-        {tr("Xét duyệt yêu cầu", "Review Claim")}
+        {isLost
+          ? tr("Xác nhận kết nối trả đồ", "Review return connection")
+          : tr("Xét duyệt yêu cầu", "Review Claim")}
       </Text>
       <Text style={styles.muted}>
-        {tr(
-          "Kiểm tra bằng chứng riêng trước khi đồng ý. Mỗi tin chỉ có một yêu cầu được chấp thuận.",
-          "Verify private proof before approving. Only one claim can be approved per report.",
-        )}
+        {isLost
+          ? tr(
+              "Đối chiếu thông tin người nhặt gửi rồi chấp thuận để trao đổi riêng. Người nhặt vẫn cần kiểm tra bằng chứng sở hữu của bạn trước khi giao đồ.",
+              "Check the finder's details, then accept to chat privately. The finder must still verify your ownership before handing over the item.",
+            )
+          : tr(
+              "Kiểm tra bằng chứng riêng trước khi đồng ý. Mỗi tin chỉ có một yêu cầu được chấp thuận.",
+              "Verify private proof before approving. Only one claim can be approved per report.",
+            )}
       </Text>
       <View
         style={{
@@ -378,9 +387,9 @@ function Content({ id }: { id: string }) {
                 ]}
               />
               <Text style={chatStyles.peerSub} numberOfLines={1}>
-                {owner
-                  ? tr("Người yêu cầu", "Claimant")
-                  : tr("Người đăng tin", "Report owner")}{" "}
+                {holder
+                  ? tr("Người nhận đồ", "Recipient")
+                  : tr("Người giữ đồ", "Item holder")}{" "}
                 · {stateLabel(claim.status)}
               </Text>
             </View>
@@ -445,10 +454,15 @@ function Content({ id }: { id: string }) {
                 </Text>
                 <Text style={chatStyles.reportSub} numberOfLines={1}>
                   {claim.status === "approved"
-                    ? tr(
-                        "Yêu cầu nhận đồ đã được duyệt",
-                        "Ownership claim approved",
-                      )
+                    ? isLost
+                      ? tr(
+                          "Kết nối trả đồ đã được duyệt",
+                          "Return connection approved",
+                        )
+                      : tr(
+                          "Yêu cầu nhận đồ đã được duyệt",
+                          "Ownership claim approved",
+                        )
                     : `${tr("Trạng thái", "Status")}: ${stateLabel(claim.status)}`}
                 </Text>
               </View>
@@ -681,7 +695,7 @@ function Content({ id }: { id: string }) {
           key={`${id}:${meeting?.id}:${meeting?.status}:${claim.status}`}
           claimId={id}
           claimStatus={claim.status}
-          owner={owner}
+          holder={holder}
           accepted={meeting?.status === "accepted"}
           recipientName={otherName}
           embedded
@@ -746,7 +760,9 @@ function Content({ id }: { id: string }) {
       {Boolean(evidence) && (
         <Card>
           <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-            {tr("Bằng chứng riêng", "Private Proof")}
+            {isLost
+              ? tr("Thông tin đồ nhặt được", "Found-item details")
+              : tr("Bằng chứng riêng", "Private Proof")}
           </Text>
           <Text style={styles.text}>{evidence}</Text>
           {Boolean(photos.length) && (
@@ -767,7 +783,11 @@ function Content({ id }: { id: string }) {
 
       {!owner && ["pending", "approved"].includes(claim.status) && (
         <Button
-          title={tr("Rút yêu cầu nhận đồ", "Withdraw claim")}
+          title={
+            isLost
+              ? tr("Rút kết nối trả đồ", "Withdraw return connection")
+              : tr("Rút yêu cầu nhận đồ", "Withdraw claim")
+          }
           secondary
           fullWidth
           disabled={a.busy}
@@ -791,7 +811,7 @@ function Content({ id }: { id: string }) {
           />
           <Button
             title={
-              owner
+              holder
                 ? tr("Báo cáo vấn đề giao trả", "Report handover issue")
                 : tr(
                     "Tôi chưa nhận được đồ / Báo cáo vấn đề",
@@ -1119,4 +1139,3 @@ function useChatStyles(colors: ThemeColors) {
     [colors],
   );
 }
-

@@ -8,7 +8,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
-import { supabase, unwrap, states, type Claim } from "../src/client";
+import { supabase, unwrap, type Claim } from "../src/client";
 import { breakpoints, font, space, useTheme } from "../src/theme";
 import { Icon } from "../src/icons";
 import { FadeInView } from "../src/motion";
@@ -30,8 +30,8 @@ export default function Claims() {
     <Page
       title={tr("Yêu cầu và giao trả", "Claims & Handover")}
       subtitle={tr(
-        "Theo dõi yêu cầu nhận đồ, trao đổi và các lịch hẹn của bạn.",
-        "Track your ownership claims, private messages, and handover appointments.",
+        "Theo dõi kết nối nhận hoặc trả đồ, trao đổi và các lịch hẹn của bạn.",
+        "Track your return connections, private messages, and handover appointments.",
       )}
     >
       <Gate>
@@ -153,7 +153,10 @@ function List() {
         <Card>
           <EmptyState
             icon="handshake"
-            title={tr("Chưa có yêu cầu nhận đồ", "No claims yet")}
+            title={tr(
+              "Chưa có kết nối nhận hoặc trả đồ",
+              "No return connections yet",
+            )}
             description={tr(
               "Các yêu cầu bạn gửi hoặc nhận sẽ xuất hiện tại đây.",
               "Claims you submit or receive will appear here.",

@@ -23,7 +23,7 @@ class FixtureIdentity(dict):
 
 
 ROOT = Path(__file__).resolve().parents[2]
-CFG = dotenv_values(ROOT / "services/ai/.env")
+CFG = dotenv_values(os.getenv("LOSTLINK_TEST_ENV", str(ROOT / "services/ai/.env")))
 URL = CFG.get("SUPABASE_URL", "http://127.0.0.1:56321")
 KEY = CFG.get("SUPABASE_ANON_KEY", "")
 SERVICE = CFG.get("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -62,7 +62,7 @@ def read(user, table, query=""):
 
 @pytest.fixture(scope="module")
 def users():
-    assert URL.startswith(("http://127.0.0.1:56321", "http://localhost:56321")), (
+    assert URL in ("http://127.0.0.1:56321", "http://localhost:56321", "http://127.0.0.1:57321"), (
         "Refuse non-LostLink local URL"
     )
     output = []
@@ -477,4 +477,3 @@ def test_ai_match_radar_notifies_once_and_returns_reasons(users):
     assert matched
     assert "Tương đồng hình ảnh" in matched[0]["reasons"]
     assert "Cùng danh mục" in matched[0]["reasons"]
-

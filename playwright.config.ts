@@ -9,7 +9,7 @@ export default defineConfig({
     ["json", { outputFile: "artifacts/browser-results.json" }],
   ],
   use: {
-    baseURL: "http://localhost:8081",
+    baseURL: process.env.LOSTLINK_TEST_WEB_URL || "http://localhost:8081",
     headless: true,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",

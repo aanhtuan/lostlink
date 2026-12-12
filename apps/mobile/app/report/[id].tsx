@@ -17,8 +17,6 @@ import {
   rpc,
   supabase,
   unwrap,
-  categories,
-  states,
   type Claim,
   type Media,
   type Report,
@@ -115,7 +113,7 @@ function Content({ id }: { id: string }) {
       c = await rpc<string>("submit_claim", {
         p_report_id: id,
         p_evidence: evidence,
-        p_lost_report_id: lostId || null,
+        p_lost_report_id: report?.kind === "FOUND" ? lostId || null : null,
         p_request_id: requestId,
       });
       setClaimId(c);
@@ -267,8 +265,7 @@ function Content({ id }: { id: string }) {
         </Card>
       </FadeInView>
 
-      {report.kind === "FOUND" &&
-        report.status === "open" &&
+      {report.status === "open" &&
         !owner &&
         !claims.some((c) =>
           ["pending", "approved", "disputed", "completed"].includes(c.status),
@@ -278,59 +275,84 @@ function Content({ id }: { id: string }) {
               <View style={s.row}>
                 <Icon name="shield" size={18} color={colors.emerald} />
                 <Text accessibilityRole="header" aria-level={2} style={s.h2}>
-                  {tr("Đây có thể là đồ của bạn?", "Could this be yours?")}
+                  {isLost
+                    ? tr("Bạn nhặt được đồ này?", "Did you find this item?")
+                    : tr("Đây có thể là đồ của bạn?", "Could this be yours?")}
                 </Text>
               </View>
-              <View style={{ gap: 6 }}>
+              {isLost ? (
                 <Text style={s.muted}>
                   {tr(
-                    `Gợi ý thông tin nên mô tả cho nhóm ${categoryLabel(report.category)} (bấm để chèn nhanh):`,
-                    `Suggested proof details for ${categoryLabel(report.category)} (tap to insert):`,
+                    "Gửi thông tin riêng cho người mất. Khi họ chấp thuận, hai bạn có thể chat và hẹn trả đồ. Hãy đối chiếu bằng chứng sở hữu trước khi giao.",
+                    "Send private details to the person who lost the item. Once accepted, you can chat and arrange a return. Verify their ownership before handing it over.",
                   )}
                 </Text>
-                <View style={s.row}>
-                  {hints.map((h) => (
-                    <Pressable
-                      key={h.label}
-                      accessibilityRole="button"
-                      disabled={Boolean(claimId)}
-                      onPress={() =>
-                        setEvidence((prev) =>
-                          prev.trim()
-                            ? `${prev.trim()}\n- ${h.template}`
-                            : `- ${h.template}`,
-                        )
-                      }
-                      style={({ pressed }) => ({
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: radius.sm,
-                        borderWidth: 1,
-                        borderColor: colors.line,
-                        backgroundColor: pressed
-                          ? colors.surfaceHover
-                          : colors.surface,
-                      })}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          fontWeight: "600",
-                          color: colors.ink,
-                        }}
+              ) : (
+                <View style={{ gap: 6 }}>
+                  <Text style={s.muted}>
+                    {tr(
+                      `Gợi ý thông tin nên mô tả cho nhóm ${categoryLabel(report.category)} (bấm để chèn nhanh):`,
+                      `Suggested proof details for ${categoryLabel(report.category)} (tap to insert):`,
+                    )}
+                  </Text>
+                  <View style={s.row}>
+                    {hints.map((h) => (
+                      <Pressable
+                        key={h.label}
+                        accessibilityRole="button"
+                        disabled={Boolean(claimId)}
+                        onPress={() =>
+                          setEvidence((prev) =>
+                            prev.trim()
+                              ? `${prev.trim()}\n- ${h.template}`
+                              : `- ${h.template}`,
+                          )
+                        }
+                        style={({ pressed }) => ({
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: radius.sm,
+                          borderWidth: 1,
+                          borderColor: colors.line,
+                          backgroundColor: pressed
+                            ? colors.surfaceHover
+                            : colors.surface,
+                        })}
                       >
-                        + {h.label}
-                      </Text>
-                    </Pressable>
-                  ))}
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: "600",
+                            color: colors.ink,
+                          }}
+                        >
+                          + {h.label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
                 </View>
-              </View>
+              )}
               <Field
-                label={tr("Bằng chứng sở hữu riêng", "Private ownership proof")}
-                placeholder={tr(
-                  "Đặc điểm chỉ chủ sở hữu biết, vật bên trong, dấu riêng…",
-                  "Details only the owner would know, contents inside, unique marks…",
-                )}
+                label={
+                  isLost
+                    ? tr(
+                        "Thông tin đồ nhặt được (riêng tư)",
+                        "Private found-item details",
+                      )
+                    : tr("Bằng chứng sở hữu riêng", "Private ownership proof")
+                }
+                placeholder={
+                  isLost
+                    ? tr(
+                        "Bạn nhặt ở đâu, khi nào và đặc điểm để người mất đối chiếu…",
+                        "Where and when you found it, and details the owner can verify…",
+                      )
+                    : tr(
+                        "Đặc điểm chỉ chủ sở hữu biết, vật bên trong, dấu riêng…",
+                        "Details only the owner would know, contents inside, unique marks…",
+                      )
+                }
                 multiline
                 maxLength={3000}
                 value={evidence}
@@ -339,24 +361,28 @@ function Content({ id }: { id: string }) {
               />
               <Text style={s.muted}>
                 {tr(
-                  "Chỉ bạn và người đăng tin nhặt được đọc phần này.",
-                  "Only you and the finder can read this proof.",
+                  "Chỉ bạn và người đăng tin đọc phần này.",
+                  "Only you and the report author can read these details.",
                 )}
               </Text>
-              <Text style={s.muted}>
-                {tr(
-                  "Liên kết tin mất của bạn (tùy chọn)",
-                  "Link your lost report (optional)",
-                )}
-              </Text>
-              <Chips
-                value={lostId}
-                onChange={setLostId}
-                options={{
-                  "": tr("Không liên kết", "None"),
-                  ...Object.fromEntries(lost.map((r) => [r.id, r.title])),
-                }}
-              />
+              {!isLost && (
+                <>
+                  <Text style={s.muted}>
+                    {tr(
+                      "Liên kết tin mất của bạn (tùy chọn)",
+                      "Link your lost report (optional)",
+                    )}
+                  </Text>
+                  <Chips
+                    value={lostId}
+                    onChange={setLostId}
+                    options={{
+                      "": tr("Không liên kết", "None"),
+                      ...Object.fromEntries(lost.map((r) => [r.id, r.title])),
+                    }}
+                  />
+                </>
+              )}
               <View style={s.row}>
                 <Button
                   secondary
@@ -384,8 +410,13 @@ function Content({ id }: { id: string }) {
                   a.busy
                     ? tr("Đang gửi…", "Submitting…")
                     : claimId
-                      ? tr("Thử tải ảnh và mở yêu cầu", "Retry photo & open claim")
-                      : tr("Gửi yêu cầu nhận đồ", "Submit claim")
+                      ? tr(
+                          "Thử tải ảnh và mở yêu cầu",
+                          "Retry photo & open claim",
+                        )
+                      : isLost
+                        ? tr("Tôi nhặt được đồ này", "I found this item")
+                        : tr("Gửi yêu cầu nhận đồ", "Submit claim")
                 }
                 icon="send"
                 loading={a.busy}
@@ -429,7 +460,11 @@ function Content({ id }: { id: string }) {
                   "AI is processing in the background. Keyword search remains available.",
                 )
               : stateLabel(report.ai_status)}{" "}
-            · {tr("Gợi ý không xác nhận quyền sở hữu.", "Suggestions do not confirm ownership.")}
+            ·{" "}
+            {tr(
+              "Gợi ý không xác nhận quyền sở hữu.",
+              "Suggestions do not confirm ownership.",
+            )}
           </Text>
           <Button
             secondary
@@ -453,7 +488,10 @@ function Content({ id }: { id: string }) {
             <View style={s.row}>
               <Icon name="handshake" size={16} color={colors.ink} />
               <Text accessibilityRole="header" aria-level={2} style={s.h2}>
-                {tr("Yêu cầu nhận đồ", "Claims")} ({claims.length})
+                {isLost
+                  ? tr("Kết nối trả đồ", "Return connections")
+                  : tr("Yêu cầu nhận đồ", "Claims")}{" "}
+                ({claims.length})
               </Text>
             </View>
             <View style={{ gap: space.sm }}>

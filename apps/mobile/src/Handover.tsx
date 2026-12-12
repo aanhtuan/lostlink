@@ -6,7 +6,7 @@ import { Button, Card, ErrorText, useAction, useI18n, useStyles } from "./ui";
 export function Handover({
   claimId,
   claimStatus,
-  owner,
+  holder,
   accepted,
   recipientName,
   embedded = false,
@@ -14,7 +14,7 @@ export function Handover({
 }: {
   claimId: string;
   claimStatus: string;
-  owner: boolean;
+  holder: boolean;
   accepted: boolean;
   recipientName?: string;
   embedded?: boolean;
@@ -39,7 +39,7 @@ export function Handover({
           color: colors.ink,
         }}
       >
-        {ready && owner
+        {ready && holder
           ? tr("Khi bạn đã giao đồ tận tay", "Once you hand over the item")
           : tr("Bàn giao đồ", "Item Handover")}
       </Text>
@@ -62,7 +62,7 @@ export function Handover({
                 "Both parties must accept an appointment before the holder can confirm handover.",
               )}
         </Text>
-      ) : owner ? (
+      ) : holder ? (
         <>
           <Text style={s.muted}>
             {tr(

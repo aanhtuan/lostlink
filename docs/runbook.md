@@ -90,3 +90,11 @@ Cờ `LOSTLINK_LOCAL_ANDROID=1` chỉ bật HTTP cho APK demo local/emulator. Bu
 ## Cập nhật xác nhận đã giao (2026-12-03, T004)
 
 Giữ dữ liệu local, chạy `npx supabase migration up --local` để áp dụng migrations 011–013; không reset. Migration 013 thay luồng mã bằng `complete_handover`: chỉ người giao, yêu cầu được duyệt và có lịch đã đồng ý, không tranh chấp đang mở, mới được xác nhận. Xác nhận hoàn tất ngay, đóng cả tin mất/nhặt và gửi thông báo hướng dẫn báo chưa nhận được đồ. Người nhận không cần mã hoặc bấm đồng ý. Các API tạo/nhập mã và báo đã giao chưa xác thực cũ ngừng hoạt động; client cũ cần tải lại trang. Dữ liệu giao trả đã hoàn tất và sự kiện lịch sử được giữ nguyên. Báo cáo sau hoàn tất không tự mở lại đồ hoặc áp dụng chế tài.
+
+## Kết nối từ tin mất (2026-12-13)
+
+Migration `202612130015_lost_report_connections.sql` bổ sung kết nối hai chiều; áp dụng bằng `npx supabase migration up --local`, giữ nguyên dữ liệu và tài khoản. Người nhặt mở tin mất của người khác, nhập **Thông tin đồ nhặt được (riêng tư)** rồi bấm **Tôi nhặt được đồ này**. Người đăng tin mất chấp thuận để mở chat, đối chiếu thông tin sở hữu và hẹn gặp. Không bắt buộc người nhặt đăng một tin mới.
+
+Người đăng tin vẫn là người duyệt kết nối, nhưng quyền **Xác nhận đã giao đồ** thuộc người giữ đồ: tác giả tin FOUND hoặc người phản hồi tin LOST. Thông báo chưa nhận đồ gửi đúng người nhận; báo cáo và chế tài giữ nguyên quy trình xét duyệt. Một tin mất chỉ tham gia một kết nối đã duyệt, dù nó là tin gốc hay được liên kết từ một tin nhặt.
+
+Kiểm thử thay đổi này trên Supabase tạm riêng (`project_id=lostlink-connection-test`, API 57321, DB 57322), không dùng dữ liệu giữ lại ở 56321. `LOSTLINK_TEST_ENV` trỏ đến tệp cấu hình riêng cho bộ kiểm thử PostgreSQL. Bộ `tests/e2e/connections.spec.ts` chỉ chạy khi `RUN_LOSTLINK_CONNECTION_E2E=1` và `LOSTLINK_TEST_WEB_URL=http://localhost:8082`; nó yêu cầu web dùng Supabase tạm và tệp trạng thái CLI riêng `artifacts/lost-connection-test/status.json` (quyền 0600). Bộ này kiểm tra cả LOST/FOUND: gửi, duyệt, chat hai chiều, lịch hẹn, quyền giao/nhận, báo chưa nhận và bảo mật người ngoài.
