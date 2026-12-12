@@ -1,5 +1,4 @@
 from fastapi.testclient import TestClient
-
 from lostlink_ai.main import app
 
 client = TestClient(app)
@@ -27,10 +26,9 @@ def test_worker_route_protected():
 def test_ai_outage_is_explicit(monkeypatch):
     import io
 
-    from PIL import Image
-
     import lostlink_ai.main as main
     from lostlink_ai.auth import Identity, identity
+    from PIL import Image
 
     app.dependency_overrides[identity] = lambda: Identity("test", "test")
 
@@ -54,10 +52,9 @@ def test_ai_outage_is_explicit(monkeypatch):
 def test_analyze_photo_returns_suggestions(monkeypatch):
     import io
 
-    from PIL import Image
-
     import lostlink_ai.main as main
     from lostlink_ai.auth import Identity, identity
+    from PIL import Image
 
     app.dependency_overrides[identity] = lambda: Identity("test", "test")
 
