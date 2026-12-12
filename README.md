@@ -17,6 +17,8 @@ AI gợi ý tin liên quan, không chứng minh quyền sở hữu. Không chatb
 
 ## Bàn giao và trách nhiệm tài khoản
 
+Kết nối hỗ trợ cả hai chiều: từ tin **Nhặt được**, người mất gửi yêu cầu nhận đồ; từ tin **Mất đồ**, người nhặt chọn **Tôi nhặt được đồ này** và gửi thông tin riêng. Người đăng tin duyệt kết nối trước khi mở chat. Người giữ đồ cần đối chiếu bằng chứng sở hữu trước khi giao, kể cả khi chính họ là người gửi kết nối.
+
 Sau khi đưa đồ, người giao bấm “Xác nhận đã giao đồ” thì hệ thống hoàn tất ngay và thông báo cho người nhận. Không cần mã hay người nhận bấm xác nhận. Nếu chưa nhận được đồ, người nhận mở yêu cầu từ thông báo để báo cáo. Hai bên vẫn báo cáo được sau khi giao trả. Quản trị viên xem hồ sơ, ghi căn cứ/lý do và xác nhận đã cho hai bên cơ hội giải trình trước khi cảnh cáo, hạn chế yêu cầu nhận đồ hoặc đình chỉ 7 ngày. Người bị xử lý vẫn xem hồ sơ và khiếu nại khi bị đình chỉ. Không tự động phạt vì số báo cáo hay im lặng; không phạt tiền hoặc giả định quyền cưỡng chế ngoài đời. [Đặc tả và task/nhánh](specs/007-handover-accountability/tasks.md).
 
 ## Chạy nhanh
