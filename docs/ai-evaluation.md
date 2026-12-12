@@ -2,7 +2,7 @@
 
 Mô hình chính `google/siglip2-base-patch16-224`, revision đã chạy và được pin:
 `75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2`, Apache-2.0, 375.187.970 tham số.
-Preprocessing `pad64-mean-v1`: text được pad/truncate đúng context 64 token, vector chuẩn hóa và lấy trung bình. Không fine-tune, không chatbot/LLM sinh văn bản, không dùng MiniLM trong pipeline hiện tại.
+Preprocessing `pad64-salience-v2`: text được pad/truncate đúng context 64 token; ảnh gộp vector toàn cảnh (0,6) và crop trọng tâm 60% (0,4) để giảm nhiễu nền trên vật nhỏ, chuẩn hóa và lấy trung bình. Hỗ trợ phân tích ảnh zero-shot (`/analyze-photo`) trên cùng singleton SigLIP2. Không fine-tune, không chatbot/LLM sinh văn bản, không dùng MiniLM trong pipeline hiện tại.
 
 ## Đã đo local
 

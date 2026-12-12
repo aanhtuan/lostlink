@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import {
   Link,
   useFocusEffect,
@@ -19,6 +19,8 @@ import {
 } from "../../src/client";
 import { useSession } from "../../src/session";
 import { pickPhoto, uploadPhoto, type PickedPhoto } from "../../src/photos";
+import { verificationHints } from "../../src/privacy";
+import { colors, radius } from "../../src/theme";
 import {
   Button,
   Card,
@@ -110,6 +112,7 @@ function Content({ id }: { id: string }) {
       </Card>
     );
   const owner = report.owner_id === session!.user.id;
+  const hints = verificationHints(report.category);
   return (
     <>
       <Card>
@@ -190,6 +193,46 @@ function Content({ id }: { id: string }) {
             <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
               Đây có thể là đồ của bạn?
             </Text>
+            <View style={{ gap: 6 }}>
+              <Text style={styles.muted}>
+                Gợi ý thông tin nên mô tả cho nhóm{" "}
+                {categories[report.category] || "Đồ vật"} (bấm để chèn nhanh):
+              </Text>
+              <View style={styles.row}>
+                {hints.map((h) => (
+                  <Pressable
+                    key={h.label}
+                    accessibilityRole="button"
+                    disabled={Boolean(claimId)}
+                    onPress={() =>
+                      setEvidence((prev) =>
+                        prev.trim()
+                          ? `${prev.trim()}\n- ${h.template}`
+                          : `- ${h.template}`,
+                      )
+                    }
+                    style={({ pressed }) => ({
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: radius.pill,
+                      backgroundColor: pressed
+                        ? colors.surfaceHover
+                        : colors.greenSoft,
+                    })}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: "600",
+                        color: colors.green,
+                      }}
+                    >
+                      + {h.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
             <Field
               label="Bằng chứng sở hữu riêng"
               placeholder="Đặc điểm chỉ chủ sở hữu biết, vật bên trong, dấu riêng…"

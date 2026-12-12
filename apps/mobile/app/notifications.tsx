@@ -9,9 +9,13 @@ import {
   ErrorText,
   Gate,
   Page,
+  Pagination,
   styles,
   useAction,
 } from "../src/ui";
+
+const PAGE_SIZE = 15;
+
 type Notice = {
   id: string;
   title: string;
@@ -34,21 +38,24 @@ export default function Notifications() {
 }
 function List() {
   const [rows, setRows] = useState<Notice[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
   const a = useAction();
-  async function load() {
-    setRows(
-      unwrap(
-        await supabase
-          .from("notifications")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(100),
-      ),
-    );
+  async function load(nextPage = page) {
+    const from = (nextPage - 1) * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+    const res = await supabase
+      .from("notifications")
+      .select("*", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .range(from, to);
+    setRows(unwrap(res) as Notice[]);
+    setTotalCount(typeof res.count === "number" ? res.count : null);
+    setPage(nextPage);
   }
   useFocusEffect(
     useCallback(() => {
-      a.run(load);
+      a.run(() => load(1));
     }, []),
   );
   useEffect(() => {
@@ -58,7 +65,7 @@ function List() {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications" },
         () => {
-          load().catch(() => {});
+          load(1).catch(() => {});
         },
       )
       .subscribe();
@@ -66,6 +73,8 @@ function List() {
       void supabase.removeChannel(c);
     };
   }, []);
+  const totalPages =
+    totalCount && totalCount > 0 ? Math.ceil(totalCount / PAGE_SIZE) : 1;
   return (
     <>
       <ErrorText error={a.error} />
@@ -74,7 +83,7 @@ function List() {
         icon="bell"
         secondary
         disabled={a.busy}
-        onPress={() => a.run(load)}
+        onPress={() => a.run(() => load(page))}
       />
       {!rows.length && (
         <Card>
@@ -110,12 +119,19 @@ function List() {
                     pathname: "/report/[id]",
                     params: { id: n.report_id },
                   });
-                else await load();
+                else await load(page);
               })
             }
           />
         </Card>
       ))}
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        totalItems={totalCount}
+        busy={a.busy}
+        onChange={(next) => a.run(() => load(next))}
+      />
     </>
   );
 }

@@ -66,17 +66,18 @@ async def search(
     kind: str | None = Form(None),
     category: str | None = Form(None),
     area: str | None = Form(None),
+    limit: int = Form(5),
     photo: UploadFile | None = File(None),
     who: Identity = Depends(identity),
 ):
-    if len(text) > 3000 or (kind and kind not in ("LOST", "FOUND")):
+    if len(text) > 3000 or (kind and kind not in ("LOST", "FOUND")) or limit < 1 or limit > 24:
         raise HTTPException(422, "Nội dung tìm kiếm không hợp lệ")
     if not text.strip() and photo is None:
         raise HTTPException(422, "Nhập mô tả hoặc chọn ảnh")
     photos = [await read_upload(photo)] if photo else []
     try:
         model = await run_in_threadpool(embedder)
-        vector, _, _ = await run_in_threadpool(model.embed, text, photos)
+        vector, image_vec, text_vec = await run_in_threadpool(model.embed, text, photos)
     except Exception as exc:
         raise HTTPException(503, "AI tạm ngừng; bạn vẫn có thể tìm bằng từ khóa và bộ lọc") from exc
     rows = await rest(
@@ -85,10 +86,14 @@ async def search(
         "POST",
         {
             "p_vector": vector_literal(vector),
+            "p_image_vector": vector_literal(image_vec),
+            "p_text_vector": vector_literal(text_vec),
+            "p_query": text.strip() or None,
             "p_kind": kind,
             "p_category": category,
             "p_area": area,
             "p_model": model.revision,
+            "p_limit": limit,
         },
     )
     return {
@@ -96,6 +101,20 @@ async def search(
         "model": model.revision,
         "notice": "Gợi ý liên quan, không xác nhận quyền sở hữu",
     }
+
+
+@app.post("/analyze-photo")
+async def analyze_photo(
+    photo: UploadFile = File(...),
+    who: Identity = Depends(identity),
+):
+    raw = await read_upload(photo)
+    try:
+        model = await run_in_threadpool(embedder)
+        result = await run_in_threadpool(model.analyze_photo, raw)
+    except Exception as exc:
+        raise HTTPException(503, "AI tạm ngừng; bạn vẫn có thể chọn loại đồ vật thủ công") from exc
+    return result
 
 
 @app.get("/internal/report-photo/{report_id}/{media_id}")

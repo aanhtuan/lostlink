@@ -1,19 +1,22 @@
 export const colors = {
-  ink: "#173e35",
-  muted: "#586f64",
-  green: "#176b52",
-  greenHover: "#11563f",
-  greenSoft: "#eaf3ed",
-  bg: "#f3f6f0",
-  line: "#dce5dc",
-  inputLine: "#849b8e",
-  red: "#a72f32",
-  redSoft: "#fff0ed",
-  amber: "#8b4817",
-  amberSoft: "#fff2e2",
+  ink: "#0f1d30",
+  muted: "#52647a",
+  green: "#1e3a5f",
+  greenHover: "#162c49",
+  greenSoft: "#edf3fa",
+  bg: "#ffffff",
+  surface: "#f5f7fa",
+  surfaceHover: "#e9eff6",
+  line: "#e3e9f0",
+  inputLine: "#cbd6e2",
+  red: "#b4232c",
+  redSoft: "#fff1f2",
+  amber: "#9a5b04",
+  amberDot: "#c27803",
+  amberSoft: "#fef7e6",
   card: "#ffffff",
-  placeholder: "#586f64",
-  focus: "#176b52",
+  placeholder: "#5e7086",
+  focus: "#1e3a5f",
 };
 
 export const space = {
@@ -25,5 +28,17 @@ export const space = {
   xxl: 32,
   section: 48,
 };
-export const radius = { control: 12, card: 16, pill: 24 };
-export const breakpoints = { tablet: 760, desktop: 1040 };
+
+export const radius = {
+  control: 14,
+  card: 16,
+  pill: 999,
+};
+
+export const breakpoints = {
+  mobile: 560,
+  tablet: 840,
+  desktop: 1040,
+  wide: 1200,
+};
+

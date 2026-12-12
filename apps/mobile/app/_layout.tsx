@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Stack, Link, router, usePathname } from "expo-router";
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -22,6 +23,39 @@ const links = [
   },
   { href: "/account" as const, label: "Tài khoản", icon: "user" as IconName },
 ];
+
+function WebThemePolish() {
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    if (!document.getElementById("lostlink-fonts")) {
+      const link = document.createElement("link");
+      link.id = "lostlink-fonts";
+      link.rel = "stylesheet";
+      link.href =
+        "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap";
+      document.head.appendChild(link);
+    }
+    if (!document.getElementById("lostlink-surface-css")) {
+      const style = document.createElement("style");
+      style.id = "lostlink-surface-css";
+      style.textContent = `
+        body, input, textarea, button {
+          font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+          -webkit-font-smoothing: antialiased;
+        }
+        ::selection { background: #edf3fa; color: #0f1d30; }
+        input:focus, textarea:focus { outline: none; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd6e2; border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a8b9cc; }
+      `;
+      document.head.appendChild(style);
+    }
+  }, []);
+  return null;
+}
+
 function NavigationLink({
   item,
   mobile = false,
@@ -30,6 +64,7 @@ function NavigationLink({
   mobile?: boolean;
 }) {
   const path = usePathname();
+  const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const selected =
     item.href === "/"
@@ -42,18 +77,21 @@ function NavigationLink({
         accessibilityRole="link"
         accessibilityState={{ selected }}
         accessibilityLabel={item.label}
+        onHoverIn={() => setHovered(true)}
+        onHoverOut={() => setHovered(false)}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
         style={StyleSheet.flatten([
           nav.link,
           mobile && nav.mobileLink,
           selected && { backgroundColor: colors.greenSoft },
-          pressed && { opacity: 0.65 },
+          !selected && hovered && { backgroundColor: colors.surface },
+          pressed && { opacity: 0.72 },
         ])}
       >
         <Icon
           name={item.icon}
-          size={20}
+          size={mobile ? 20 : 17}
           color={selected ? colors.green : colors.muted}
         />
         <Text
@@ -61,7 +99,7 @@ function NavigationLink({
             fontSize: mobile ? 12 : 14,
             lineHeight: 20,
             fontWeight: selected ? "700" : "500",
-            color: selected ? colors.green : colors.muted,
+            color: selected ? colors.green : colors.ink,
           }}
         >
           {item.label}
@@ -70,12 +108,20 @@ function NavigationLink({
     </Link>
   );
 }
+
 function Header() {
   const { session } = useSession();
   const { width } = useWindowDimensions();
   const path = usePathname();
   const compact = width < breakpoints.desktop;
+  const [addHovered, setAddHovered] = useState(false);
   const [addPressed, setAddPressed] = useState(false);
+  const initial = session
+    ? String(session.user.user_metadata.display_name || "B")
+        .slice(0, 1)
+        .toUpperCase()
+    : "";
+
   return (
     <SafeAreaView edges={["top"]} style={nav.header}>
       <View
@@ -94,8 +140,8 @@ function Header() {
               style={({ pressed }) => [
                 nav.back,
                 pressed && {
-                  backgroundColor: colors.greenSoft,
-                  borderRadius: radius.control,
+                  backgroundColor: colors.surface,
+                  borderRadius: radius.pill,
                 },
               ]}
               onPress={() =>
@@ -112,12 +158,13 @@ function Header() {
               style={nav.brand}
             >
               <View style={nav.brandMark}>
-                <Icon name="link" size={23} color={colors.card} />
+                <Icon name="link" size={19} color={colors.card} />
               </View>
               <Text style={nav.brandText}>LostLink</Text>
             </Pressable>
           </Link>
         </View>
+
         {!compact && session && (
           <View style={nav.desktopLinks}>
             {links.map((item) => (
@@ -125,23 +172,34 @@ function Header() {
             ))}
           </View>
         )}
+
         {session ? (
-          !compact ? (
-            <Link href="/report/new" asChild>
-              <Pressable
-                accessibilityRole="link"
-                onPressIn={() => setAddPressed(true)}
-                onPressOut={() => setAddPressed(false)}
-                style={StyleSheet.flatten([
-                  nav.add,
-                  addPressed && { backgroundColor: colors.greenHover },
-                ])}
-              >
-                <Icon name="plus" size={18} color={colors.card} />
-                <Text style={nav.addText}>Đăng tin</Text>
-              </Pressable>
-            </Link>
-          ) : (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: space.sm,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Đăng tin"
+              onPress={() => router.push("/report/new")}
+              onHoverIn={() => setAddHovered(true)}
+              onHoverOut={() => setAddHovered(false)}
+              onPressIn={() => setAddPressed(true)}
+              onPressOut={() => setAddPressed(false)}
+              style={StyleSheet.flatten([
+                nav.add,
+                compact && nav.addCompact,
+                (addHovered || addPressed) && {
+                  backgroundColor: colors.green,
+                },
+              ])}
+            >
+              <Icon name="plus" size={16} color={colors.card} />
+              <Text style={nav.addText}>Đăng tin</Text>
+            </Pressable>
             <Link href="/account" asChild>
               <Pressable
                 accessibilityRole="link"
@@ -152,21 +210,27 @@ function Header() {
                   style={{
                     color: colors.green,
                     fontWeight: "700",
-                    fontSize: 16,
+                    fontSize: 14,
                   }}
                 >
-                  {String(session.user.user_metadata.display_name || "B")
-                    .slice(0, 1)
-                    .toUpperCase()}
+                  {initial}
                 </Text>
               </Pressable>
             </Link>
-          )
+          </View>
         ) : (
           <Link href="/auth" asChild>
-            <Pressable accessibilityRole="link" style={nav.add}>
+            <Pressable
+              accessibilityRole="link"
+              onHoverIn={() => setAddHovered(true)}
+              onHoverOut={() => setAddHovered(false)}
+              style={StyleSheet.flatten([
+                nav.add,
+                addHovered && { backgroundColor: colors.greenHover },
+              ])}
+            >
               <Text style={nav.addText}>Đăng nhập</Text>
-              <Icon name="arrowRight" size={16} color={colors.card} />
+              <Icon name="arrowRight" size={15} color={colors.card} />
             </Pressable>
           </Link>
         )}
@@ -174,12 +238,14 @@ function Header() {
     </SafeAreaView>
   );
 }
+
 function Navigation() {
   const { session } = useSession();
   const { width } = useWindowDimensions();
   const path = usePathname();
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <WebThemePolish />
       <Stack
         screenOptions={{
           header: () => <Header />,
@@ -198,6 +264,7 @@ function Navigation() {
     </View>
   );
 }
+
 export default function Layout() {
   return (
     <SessionProvider>
@@ -205,6 +272,7 @@ export default function Layout() {
     </SessionProvider>
   );
 }
+
 const nav = StyleSheet.create({
   header: {
     backgroundColor: colors.card,
@@ -213,43 +281,47 @@ const nav = StyleSheet.create({
   },
   headerInner: {
     width: "100%",
-    maxWidth: 1184,
+    maxWidth: 1328,
     alignSelf: "center",
-    minHeight: 80,
+    minHeight: 72,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.sm,
-    paddingVertical: space.md,
+    paddingVertical: space.sm,
   },
   brand: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.sm,
-    minHeight: 48,
+    gap: 10,
+    minHeight: 44,
   },
   brandMark: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 34,
+    height: 34,
+    borderRadius: radius.pill,
     backgroundColor: colors.green,
     alignItems: "center",
     justifyContent: "center",
   },
   brandText: {
-    fontSize: 23,
+    fontSize: 20,
     fontWeight: "800",
-    letterSpacing: -0.6,
+    letterSpacing: -0.5,
     color: colors.ink,
   },
-  desktopLinks: { flexDirection: "row", gap: space.xs },
-  link: {
-    minHeight: 48,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    borderRadius: radius.control,
+  desktopLinks: {
     flexDirection: "row",
-    gap: space.sm,
+    alignItems: "center",
+    gap: 4,
+  },
+  link: {
+    minHeight: 42,
+    paddingHorizontal: 14,
+    paddingVertical: space.sm,
+    borderRadius: radius.pill,
+    flexDirection: "row",
+    gap: 7,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -259,36 +331,40 @@ const nav = StyleSheet.create({
     gap: space.xs,
     paddingHorizontal: space.xs,
     borderRadius: radius.control,
-    minHeight: 60,
+    minHeight: 56,
   },
   add: {
-    minHeight: 48,
-    backgroundColor: colors.green,
-    borderRadius: radius.control,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    minHeight: 42,
+    backgroundColor: colors.ink,
+    borderRadius: radius.pill,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: space.sm,
+    gap: 6,
+  },
+  addCompact: {
+    paddingHorizontal: 14,
+    minHeight: 40,
   },
   addText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: "600",
     color: colors.card,
-    lineHeight: 22,
+    lineHeight: 20,
   },
   avatar: {
-    width: 48,
-    height: 48,
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.greenSoft,
   },
   back: {
-    minHeight: 48,
-    minWidth: 48,
+    minHeight: 44,
+    minWidth: 44,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -300,9 +376,10 @@ const nav = StyleSheet.create({
   bottomInner: {
     flexDirection: "row",
     padding: space.sm,
-    gap: space.sm,
+    gap: space.xs,
     maxWidth: 600,
     width: "100%",
     alignSelf: "center",
   },
 });
+
