@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Link, useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as Crypto from "expo-crypto";
+import * as Linking from "expo-linking";
 import {
   supabase,
   unwrap,
@@ -22,6 +23,7 @@ import { AccountAccountability } from "../../src/Accountability";
 import { Handover } from "../../src/Handover";
 import { Icon, type IconName } from "../../src/icons";
 import { verificationHints } from "../../src/privacy";
+import { mapsSearchUrl, validMapsUrl } from "../../src/maps";
 import {
   breakpoints,
   radius,
@@ -54,6 +56,7 @@ type Meeting = {
   id: string;
   proposer_id: string;
   place: string;
+  maps_url?: string | null;
   scheduled_at: string;
   status: string;
 };
@@ -122,12 +125,14 @@ function Content({ id }: { id: string }) {
     [meeting, setMeeting] = useState<Meeting | null>(null),
     [body, setBody] = useState(""),
     [place, setPlace] = useState(""),
+    [mapsUrl, setMapsUrl] = useState(""),
     [time, setTime] = useState(""),
     [reason, setReason] = useState("");
   const [participantNames, setParticipantNames] = useState<
     Record<string, string>
   >({});
   const [meetingFormOpen, setMeetingFormOpen] = useState(false);
+  const [mapsTouched, setMapsTouched] = useState(false);
   const [caseRefresh, setCaseRefresh] = useState(0);
   const requestId = useRef(Crypto.randomUUID());
   const meetingRequestId = useRef(Crypto.randomUUID());
@@ -294,6 +299,8 @@ function Content({ id }: { id: string }) {
 
   function openMeetingForm() {
     setPlace(meeting?.place || "");
+    setMapsUrl(meeting?.maps_url || "");
+    setMapsTouched(false);
     setTime(meeting?.scheduled_at || "");
     setMeetingFormOpen(true);
   }
@@ -505,6 +512,33 @@ function Content({ id }: { id: string }) {
                 {tr("đề xuất", "proposed")}
               </Text>
             </View>
+            <Button
+              title={
+                meeting.maps_url
+                  ? tr("Xem ghim trên Google Maps", "View pin on Google Maps")
+                  : tr(
+                      "Tìm địa chỉ trên Google Maps",
+                      "Find address on Google Maps",
+                    )
+              }
+              secondary
+              icon="pin"
+              disabled={a.busy}
+              onPress={() =>
+                a.run(async () => {
+                  if (meeting.maps_url && !validMapsUrl(meeting.maps_url))
+                    throw new Error(
+                      tr(
+                        "Liên kết Google Maps không hợp lệ.",
+                        "Invalid Google Maps link.",
+                      ),
+                    );
+                  await Linking.openURL(
+                    meeting.maps_url || mapsSearchUrl(meeting.place),
+                  );
+                })
+              }
+            />
             {approved && activeMeeting && (
               <View style={chatStyles.meetingFooter}>
                 {meeting.status === "proposed" && (
@@ -651,6 +685,49 @@ function Content({ id }: { id: string }) {
               value={place}
               onChangeText={setPlace}
             />
+            <Field
+              label={tr(
+                "Liên kết Google Maps (không bắt buộc)",
+                "Google Maps link (optional)",
+              )}
+              hint={tr(
+                "Mở Google Maps → chọn địa điểm hoặc thả ghim → Chia sẻ → Sao chép liên kết rồi dán vào đây.",
+                "Open Google Maps → choose a place or drop a pin → Share → Copy link, then paste it here.",
+              )}
+              placeholder="https://maps.app.goo.gl/..."
+              maxLength={2048}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              value={mapsUrl}
+              onChangeText={setMapsUrl}
+            />
+            <ErrorText
+              error={
+                mapsTouched && mapsUrl.trim() && !validMapsUrl(mapsUrl.trim())
+                  ? tr(
+                      "Hãy dán liên kết chia sẻ từ Google Maps (https://maps.app.goo.gl/… hoặc google.com/maps/…).",
+                      "Paste a Google Maps share link (https://maps.app.goo.gl/… or google.com/maps/…).",
+                    )
+                  : ""
+              }
+            />
+            <View style={styles.row}>
+              <Button
+                title={tr(
+                  "Mở Google Maps chọn địa điểm",
+                  "Choose a place in Google Maps",
+                )}
+                secondary
+                icon="pin"
+                disabled={a.busy}
+                onPress={() =>
+                  a.run(async () => {
+                    await Linking.openURL(mapsSearchUrl(place || "Đà Nẵng"));
+                  })
+                }
+              />
+            </View>
             <DateTimeFields
               label={tr("Lịch hẹn", "Schedule")}
               value={time}
@@ -664,17 +741,27 @@ function Content({ id }: { id: string }) {
                 disabled={a.busy || place.trim().length < 3 || !time}
                 onPress={() =>
                   a.run(async () => {
+                    setMapsTouched(true);
+                    if (mapsUrl.trim() && !validMapsUrl(mapsUrl.trim()))
+                      throw new Error(
+                        tr(
+                          "Liên kết Google Maps không hợp lệ.",
+                          "Invalid Google Maps link.",
+                        ),
+                      );
                     const d = new Date(time);
                     if (!Number.isFinite(d.getTime()))
                       throw new Error("Thời gian không hợp lệ");
                     await change("propose_meeting", {
                       p_claim_id: id,
                       p_place: place,
+                      p_maps_url: mapsUrl.trim() || null,
                       p_scheduled_at: d.toISOString(),
                       p_request_id: meetingRequestId.current,
                     });
                     meetingRequestId.current = Crypto.randomUUID();
                     setPlace("");
+                    setMapsUrl("");
                     setTime("");
                     setMeetingFormOpen(false);
                   })

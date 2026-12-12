@@ -861,6 +861,7 @@ export async function mockRpc<T = unknown>(
         claim_id: args.p_claim_id,
         proposer_id: userId,
         place: args.p_place,
+        maps_url: args.p_maps_url || null,
         scheduled_at: args.p_scheduled_at,
         status: "proposed",
         created_at: new Date().toISOString(),

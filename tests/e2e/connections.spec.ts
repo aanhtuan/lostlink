@@ -199,9 +199,73 @@ for (const kind of ["LOST", "FOUND"] as const) {
       await author
         .getByRole("textbox", { name: "Lịch hẹn · giờ", exact: true })
         .fill("15:00");
+      const mapsField = author.getByRole("textbox", {
+        name: "Liên kết Google Maps (không bắt buộc)",
+        exact: true,
+      });
+      const pinUrl =
+        "https://www.google.com/maps/search/?api=1&query=16.047079%2C108.206230";
+      if (kind === "LOST") {
+        await mapsField.fill("https://www.google.com.evil.test/maps");
+        await author
+          .getByRole("button", { name: "Gửi đề xuất lịch hẹn", exact: true })
+          .click();
+        await expect(author.getByTestId("meeting-form")).toBeVisible();
+        await expect(
+          author
+            .getByRole("alert")
+            .filter({ hasText: "Hãy dán liên kết chia sẻ từ Google Maps" }),
+        ).toBeVisible();
+        await expect(
+          author.getByRole("textbox", { name: "Địa điểm hẹn", exact: true }),
+        ).toHaveValue("Quầy tiếp nhận thư viện Đà Nẵng");
+        await mapsField.fill(pinUrl);
+      }
       await author
         .getByRole("button", { name: "Gửi đề xuất lịch hẹn", exact: true })
         .click();
+      const mapsButton =
+        kind === "LOST"
+          ? "Xem ghim trên Google Maps"
+          : "Tìm địa chỉ trên Google Maps";
+      for (const p of [author, responder]) {
+        await expect(
+          p.getByRole("button", { name: mapsButton, exact: true }),
+        ).toBeVisible();
+      }
+      await author
+        .getByRole("button", { name: "Đề xuất lại lịch hẹn", exact: true })
+        .click();
+      await expect(mapsField).toHaveValue(kind === "LOST" ? pinUrl : "");
+      await author
+        .getByRole("button", { name: "Đóng biểu mẫu", exact: true })
+        .click();
+      // Verify the outgoing destination without depending on Google's network or UI.
+      await responder
+        .context()
+        .route("https://www.google.com/maps/**", (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "text/html",
+            body: "<title>Maps test destination</title>",
+          }),
+        );
+      await responder
+        .getByRole("button", { name: mapsButton, exact: true })
+        .click();
+      await expect(responder).toHaveURL(
+        kind === "LOST"
+          ? pinUrl
+          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Quầy tiếp nhận thư viện Đà Nẵng")}`,
+      );
+      await responder.goBack();
+      await expect(
+        responder.getByRole("button", { name: mapsButton, exact: true }),
+      ).toBeVisible();
+      await outsider.reload();
+      await expect(
+        outsider.getByRole("button", { name: mapsButton, exact: true }),
+      ).toHaveCount(0);
       await responder
         .getByRole("button", { name: "Đồng ý lịch hẹn", exact: true })
         .click();
@@ -221,6 +285,18 @@ for (const kind of ["LOST", "FOUND"] as const) {
       ).toHaveCount(0);
       for (const width of [375, 1280]) {
         await holder.setViewportSize({ width, height: 850 });
+        const map = holder.getByRole("button", {
+          name: mapsButton,
+          exact: true,
+        });
+        await map.scrollIntoViewIfNeeded();
+        await expect(map).toBeInViewport();
+        const mapBox = await map.boundingBox();
+        expect(mapBox!.x).toBeGreaterThanOrEqual(0);
+        expect(mapBox!.x + mapBox!.width).toBeLessThanOrEqual(width);
+        await holder.screenshot({
+          path: `artifacts/meeting-maps-${kind}-${width}.png`,
+        });
         const confirm = holder.getByRole("button", {
           name: "Xác nhận đã giao đồ",
           exact: true,
