@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, Text, View } from "react-native";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import { supabase } from "../src/client";
@@ -10,6 +10,7 @@ import {
   ErrorText,
   Field,
   Page,
+  colors,
   styles,
   useAction,
 } from "../src/ui";
@@ -20,21 +21,54 @@ export default function Auth() {
     [name, setName] = useState(""),
     [notice, setNotice] = useState("");
   const a = useAction();
+  const handledUrl = useRef<string | null>(null);
   const url = Linking.useURL();
   const redirect = Linking.createURL("/auth");
   useEffect(() => {
-    if (!url) return;
-    const parsed = new URL(url);
+    if (!url || handledUrl.current === url) return;
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return;
+    }
     const code = parsed.searchParams.get("code");
+    const type = parsed.searchParams.get("type");
     const hash = new URLSearchParams(parsed.hash.slice(1));
+    if (!code && !(hash.get("access_token") && hash.get("refresh_token"))) {
+      return;
+    }
+    handledUrl.current = url;
+    const cleanWebUrl = () => {
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.history.replaceState({}, "", "/auth");
+      }
+    };
     if (code) {
       a.run(async () => {
         const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) throw error;
-        setMode("password");
-        setNotice(
-          "Đã xác thực liên kết. Bạn có thể đổi mật khẩu hoặc về trang chủ.",
-        );
+        cleanWebUrl();
+        if (error) {
+          if (
+            /flow state|code verifier|expired|already/i.test(error.message)
+          ) {
+            setMode("login");
+            setNotice(
+              "Email đã được xác minh (phiên tự động đăng nhập từ liên kết đã hết hạn). Bạn hãy đăng nhập bằng email và mật khẩu bên dưới.",
+            );
+            return;
+          }
+          throw error;
+        }
+        if (type === "recovery") {
+          setMode("password");
+          setNotice(
+            "Đã xác thực liên kết khôi phục. Bạn có thể đặt mật khẩu mới bên dưới.",
+          );
+        } else {
+          setNotice("Đã xác minh email và đăng nhập thành công.");
+          router.replace("/");
+        }
       });
     } else if (hash.get("access_token") && hash.get("refresh_token")) {
       a.run(async () => {
@@ -42,12 +76,19 @@ export default function Auth() {
           access_token: hash.get("access_token")!,
           refresh_token: hash.get("refresh_token")!,
         });
+        cleanWebUrl();
         if (error) throw error;
-        setMode(hash.get("type") === "recovery" ? "password" : "login");
-        setNotice("Liên kết đã xác thực.");
+        if (hash.get("type") === "recovery") {
+          setMode("password");
+          setNotice(
+            "Đã xác thực liên kết khôi phục. Bạn có thể đặt mật khẩu mới bên dưới.",
+          );
+        } else {
+          setNotice("Liên kết đã xác thực.");
+          router.replace("/");
+        }
       });
     }
-    // This effect handles one auth link; rerenders must not exchange a used code again.
   }, [url]);
   useEffect(() => {
     const {
@@ -64,7 +105,14 @@ export default function Auth() {
         email: email.trim(),
         password,
       });
-      if (error) throw error;
+      if (error) {
+        if (/email not confirmed/i.test(error.message)) {
+          throw new Error(
+            "Email chưa được xác minh. Vui lòng kiểm tra hộp thư (kể cả mục Thư rác / Spam).",
+          );
+        }
+        throw error;
+      }
       router.replace("/");
     } else if (mode === "signup") {
       if (!name.trim()) throw new Error("Nhập tên hiển thị");
@@ -77,7 +125,9 @@ export default function Auth() {
         },
       });
       if (error) throw error;
-      setNotice("Kiểm tra email để xác thực tài khoản trước khi đăng nhập.");
+      setNotice(
+        "Đã gửi email xác minh. Vui lòng kiểm tra hộp thư (kể cả mục Thư rác / Spam) để xác thực tài khoản trước khi đăng nhập.",
+      );
     } else if (mode === "reset") {
       const { error } = await supabase.auth.resetPasswordForEmail(
         email.trim(),
@@ -90,6 +140,18 @@ export default function Auth() {
       if (error) throw error;
       setNotice("Đã đổi mật khẩu.");
     }
+  }
+  async function resendVerification() {
+    if (!email.trim()) throw new Error("Nhập email trước khi gửi lại.");
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: email.trim(),
+      options: { emailRedirectTo: redirect },
+    });
+    if (error) throw error;
+    setNotice(
+      "Đã gửi lại email xác minh. Vui lòng kiểm tra hộp thư (kể cả mục Thư rác / Spam).",
+    );
   }
   return (
     <Page
@@ -144,7 +206,26 @@ export default function Auth() {
           />
         )}
         <ErrorText error={a.error} />
-        {Boolean(notice) && <Text style={styles.text}>{notice}</Text>}
+        {Boolean(notice) && (
+          <View
+            style={{
+              backgroundColor: colors.greenSoft,
+              borderRadius: 14,
+              padding: 14,
+              gap: 10,
+            }}
+          >
+            <Text style={[styles.text, { color: colors.ink }]}>{notice}</Text>
+            {mode === "signup" && Boolean(email.trim()) && (
+              <Button
+                title="Gửi lại email xác minh"
+                secondary
+                disabled={a.busy}
+                onPress={() => a.run(resendVerification)}
+              />
+            )}
+          </View>
+        )}
         <View style={{ gap: 12 }}>
           <Button
             disabled={a.busy}
