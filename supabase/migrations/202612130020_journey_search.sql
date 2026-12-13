@@ -12,6 +12,9 @@ as $$
          r.status::text, r.owner_id, r.occurred_at, r.ai_status::text, r.hidden
     from public.reports r
     where r.kind = 'FOUND' and r.status = 'open' and not r.hidden
+      -- Use the explicit city at the end of the area. A street named Đà Nẵng
+      -- or a duplicated ward name in another city must not qualify.
+      and r.area ~* '(^|[,;])[[:space:]]*((tp[.]?|thành phố|thanh pho)[[:space:]]*)?(đà nẵng|da nang)[[:space:]]*$'
       and char_length(btrim(p_item)) between 2 and 100
       and r.search_document @@ plainto_tsquery('simple', btrim(p_item))
       and to_tsvector('simple', r.title || ' ' || r.description)
