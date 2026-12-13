@@ -404,12 +404,22 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
     await holderCase
       .getByRole("button", { name: "Mở hồ sơ và giải trình", exact: true })
       .click();
-    await holderCase
-      .getByRole("textbox", {
-        name: "Giải trình của bạn (10–2000 ký tự)",
-        exact: true,
-      })
-      .fill("Tôi đề nghị đối chiếu lại thời gian và bằng chứng bàn giao.");
+    const holderStatement = holderCase.getByRole("textbox", {
+      name: "Giải trình của bạn (10–2000 ký tự)",
+      exact: true,
+    });
+    const holderDraft =
+      "Tôi đề nghị đối chiếu lại thời gian và bằng chứng bàn giao.";
+    await holderStatement.fill(holderDraft);
+    const refreshed = holder.waitForResponse(
+      (response) =>
+        response.url().endsWith("/rpc/case_record") && response.ok(),
+    );
+    await holder
+      .getByRole("button", { name: "Làm mới trạng thái", exact: true })
+      .click();
+    await refreshed;
+    await expect(holderStatement).toHaveValue(holderDraft);
     await holderCase
       .getByRole("button", { name: "Gửi / cập nhật giải trình", exact: true })
       .click();

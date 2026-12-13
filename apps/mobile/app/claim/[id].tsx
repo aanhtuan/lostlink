@@ -1091,8 +1091,8 @@ function Content({ id }: { id: string }) {
         )}
 
       <AccountAccountability
-        key={`${id}:${claim.status}:${claim.handover_review_state}:${caseRefresh}`}
         claimId={id}
+        refreshKey={`${claim.status}:${claim.handover_review_state}:${caseRefresh}`}
       />
 
       {claim.status === "disputed" && !claim.handover_review_state && (

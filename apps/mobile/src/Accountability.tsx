@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
 import { rpc } from "./client";
@@ -87,12 +87,14 @@ export function CaseRecord({
   admin = false,
   title,
   autoOpen = false,
+  refreshKey,
   onChanged,
 }: {
   caseId: string;
   admin?: boolean;
   title?: string;
   autoOpen?: boolean;
+  refreshKey?: string;
   onChanged?: () => Promise<void>;
 }) {
   const { session } = useSession();
@@ -101,8 +103,9 @@ export function CaseRecord({
   const [initial, setInitial] = useState<"loading" | "error" | "done">(
     autoOpen ? "loading" : "done",
   );
+  const manuallyOpened = useRef(false);
   useEffect(() => {
-    if (!autoOpen) return;
+    if (!autoOpen && !manuallyOpened.current) return;
     let active = true;
     void rpc<Record>("case_record", { p_case_id: caseId }).then(
       (value) => {
@@ -118,7 +121,7 @@ export function CaseRecord({
     return () => {
       active = false;
     };
-  }, [autoOpen, caseId]);
+  }, [autoOpen, caseId, refreshKey]);
   const [statement, setStatement] = useState("");
   const [findings, setFindings] = useState("");
   const [reason, setReason] = useState("");
@@ -138,7 +141,9 @@ export function CaseRecord({
   const [notice, setNotice] = useState("");
   const a = useAction();
   async function load() {
-    setRecord(await rpc<Record>("case_record", { p_case_id: caseId }));
+    const updated = await rpc<Record>("case_record", { p_case_id: caseId });
+    manuallyOpened.current = true;
+    setRecord(updated);
     setClock(Date.now());
     setInitial("done");
   }
@@ -552,7 +557,13 @@ function OwnSanction({
   );
 }
 
-export function AccountAccountability({ claimId }: { claimId?: string }) {
+export function AccountAccountability({
+  claimId,
+  refreshKey,
+}: {
+  claimId?: string;
+  refreshKey?: string;
+}) {
   const styles = useStyles();
   const { tr } = useI18n();
   const [data, setData] = useState<AccountSummary | null>(null);
@@ -573,7 +584,7 @@ export function AccountAccountability({ claimId }: { claimId?: string }) {
       return () => {
         active = false;
       };
-    }, []),
+    }, [claimId, refreshKey]),
   );
   async function load() {
     try {
@@ -649,7 +660,7 @@ export function AccountAccountability({ claimId }: { claimId?: string }) {
                 Xem yêu cầu liên quan →
               </Link>
             )}
-            <CaseRecord caseId={c.id} />
+            <CaseRecord caseId={c.id} refreshKey={refreshKey} />
           </View>
         ))}
     </>
