@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Image,
   Platform,
-  Pressable,
   Text,
   View,
   useWindowDimensions,
@@ -26,7 +25,8 @@ import {
   uploadPhoto,
   type PickedPhoto,
 } from "../../src/photos";
-import { blurPhotoBandOnWeb, detectSensitiveText } from "../../src/privacy";
+import { detectSensitiveText } from "../../src/privacy";
+import { PhotoPrivacyEditor } from "../../src/PhotoPrivacyEditor";
 import { breakpoints, radius, space, useTheme } from "../../src/theme";
 import { FadeInView } from "../../src/motion";
 import {
@@ -49,7 +49,10 @@ type PhotoAnalysis = {
   suggested_tags: string[];
   sensitive_document: boolean;
   quality_notice: string | null;
-  notice: string;
+};
+type AnalysisResult = {
+  photo: PickedPhoto;
+  data: PhotoAnalysis | null;
 };
 
 export default function Editor() {
@@ -85,15 +88,19 @@ function Form() {
     [description, setDescription] = useState(""),
     [category, setCategory] = useState("other"),
     [categoryTouched, setCategoryTouched] = useState(Boolean(edit)),
-    [area, setArea] = useState("TP.HCM"),
+    [area, setArea] = useState("Đà Nẵng"),
     [date, setDate] = useState(new Date().toISOString()),
     [photos, setPhotos] = useState<PickedPhoto[]>([]),
     [existing, setExisting] = useState<Media[]>([]),
+    [photoReview, setPhotoReview] = useState<Record<string, "checked" | "masked">>({}),
+    [reviewingId, setReviewingId] = useState<string>(),
     [saved, setSaved] = useState(false),
     [notice, setNotice] = useState(""),
-    [analyzing, setAnalyzing] = useState(false),
-    [analysis, setAnalysis] = useState<PhotoAnalysis | null>(null);
+    [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null),
+    [appliedPhoto, setAppliedPhoto] = useState<PickedPhoto>();
   const a = useAction();
+  const reviewPhoto = photos.find((photo) => photo.id === reviewingId);
+  const pendingReview = photos.some((photo) => !photoReview[photo.id]);
 
   async function loadReport() {
     if (!edit) return;
@@ -117,26 +124,74 @@ function Form() {
     if (edit) void a.run(loadReport);
   }, [edit]);
 
-  async function analyzeSelectedPhoto(picked: PickedPhoto) {
-    setAnalyzing(true);
-    try {
-      const form = new FormData();
-      await appendPhoto(form, "photo", picked);
-      const res = await api("/analyze-photo", { method: "POST", body: form });
-      const data = (await res.json()) as PhotoAnalysis;
-      setAnalysis(data);
-      if (
-        !categoryTouched &&
-        data.suggested_category &&
-        data.suggested_category in categories
-      ) {
-        setCategory(data.suggested_category);
+  const firstPhoto = photos[0];
+  const photoToAnalyze = !saved && firstPhoto && photoReview[firstPhoto.id] ? firstPhoto : undefined;
+  useEffect(() => {
+    if (!photoToAnalyze) return;
+    const photo = photoToAnalyze;
+    const controller = new AbortController();
+
+    async function analyze() {
+      let data: PhotoAnalysis | null = null;
+      try {
+        const form = new FormData();
+        await appendPhoto(form, "photo", photo);
+        if (controller.signal.aborted) return;
+        const res = await api("/analyze-photo", {
+          method: "POST",
+          body: form,
+          signal: controller.signal,
+        });
+        data = (await res.json()) as PhotoAnalysis;
+      } catch {
+        // Manual entry stays available when analysis fails.
       }
-    } catch {
-      // Non-blocking: manual entry stays fully usable if AI service is unavailable.
-    } finally {
-      setAnalyzing(false);
+      if (!controller.signal.aborted) setAnalysisResult({ photo, data });
     }
+
+    void analyze();
+    return () => controller.abort();
+  }, [photoToAnalyze]);
+
+  const currentResult =
+    photoToAnalyze && analysisResult?.photo === photoToAnalyze
+      ? analysisResult
+      : null;
+  const analysis = currentResult?.data;
+  const canSuggest =
+    analysis &&
+    Object.hasOwn(categories, analysis.suggested_category) &&
+    !analysis.sensitive_document &&
+    category !== "documents" &&
+    analysis.suggested_category !== "documents";
+  const suggestedTags = canSuggest ? analysis.suggested_tags : [];
+  const hasItemTag = suggestedTags.some((tag) => !tag.startsWith("Màu "));
+  const suggestedTitle = hasItemTag
+    ? suggestedTags.join(" · ")
+    : canSuggest && analysis.suggested_category !== "other"
+      ? [categoryLabel(analysis.suggested_category), ...suggestedTags].join(
+          " · ",
+        )
+      : "";
+  const canApply =
+    canSuggest &&
+    ((!categoryTouched && category !== analysis.suggested_category) ||
+      (Boolean(suggestedTitle) && !title.trim()) ||
+      (suggestedTags.length > 0 && !description.trim()));
+
+  function applySuggestion() {
+    if (!canSuggest || !canApply || saved) return;
+    if (!categoryTouched) setCategory(analysis.suggested_category);
+    if (suggestedTitle)
+      setTitle((value) => (value.trim() ? value : suggestedTitle));
+    if (suggestedTags.length > 0) {
+      setDescription((value) =>
+        value.trim()
+          ? value
+          : `${tr("Đặc điểm nhìn thấy trong ảnh", "Visible traits from photo")}: ${suggestedTags.join(", ")}.`,
+      );
+    }
+    setAppliedPhoto(photoToAnalyze);
   }
 
   async function save() {
@@ -145,6 +200,8 @@ function Form() {
     const at = new Date(date);
     if (!Number.isFinite(at.getTime()))
       throw new Error("Thời gian không hợp lệ");
+    if (reviewPhoto || pendingReview)
+      throw new Error(tr("Kiểm tra tất cả ảnh trước khi lưu.", "Review every photo before publishing."));
     if (!saved) {
       await rpc("save_report", {
         p_id: id,
@@ -172,37 +229,16 @@ function Form() {
       throw new Error("Mỗi tin có tối đa ba ảnh");
     const p = await pickPhoto(camera);
     if (p) {
-      const nextPhotos = [...photos, p];
-      setPhotos(nextPhotos);
-      if (nextPhotos.length === 1 && !analysis) {
-        void analyzeSelectedPhoto(p);
-      }
+      setPhotos((current) => [...current, p]);
+      setReviewingId(p.id);
     }
-  }
-
-  async function redactPhoto(index: number, band: "top" | "center" | "bottom") {
-    const target = photos[index];
-    if (!target) return;
-    const redactedUri = await blurPhotoBandOnWeb(target.uri, band);
-    setPhotos(
-      photos.map((item, i) =>
-        i === index ? { ...item, uri: redactedUri, file: undefined } : item,
-      ),
-    );
-  }
-
-  function appendTagToDescription(tag: string) {
-    if (saved) return;
-    setDescription((prev) => {
-      const trimmed = prev.trim();
-      if (trimmed.toLowerCase().includes(tag.toLowerCase())) return prev;
-      return trimmed ? `${trimmed}, ${tag}` : tag;
-    });
   }
 
   const sensitiveWarnings = detectSensitiveText(`${title} ${description}`);
   const showDocPrivacyHint =
-    Boolean(analysis?.sensitive_document) || category === "documents";
+    Boolean(analysis?.sensitive_document) ||
+    analysis?.suggested_category === "documents" ||
+    category === "documents";
 
   if (!loaded)
     return (
@@ -300,7 +336,14 @@ function Form() {
         }}
       />
       <Field
-        label={tr("Khu vực (không cần địa chỉ nhà)", "Area (no street address needed)")}
+        label={tr(
+          "Khu vực (không cần địa chỉ nhà)",
+          "Area (no street address needed)",
+        )}
+        hint={tr(
+          "Ví dụ: Duy Tân, Đà Nẵng. Ghi rõ tên thành phố để tin nhặt được xuất hiện trong Tìm theo hành trình.",
+          "Example: Duy Tan, Da Nang. Include the city so found reports can appear in journey search.",
+        )}
         maxLength={120}
         value={area}
         editable={!saved}
@@ -321,11 +364,11 @@ function Form() {
       </Text>
       <Text style={s.muted}>
         {tr(
-          "Tối đa 3 ảnh. Ưu tiên ảnh rõ nét, chụp đủ đồ vật. Chọn ảnh để AI tự gợi ý loại đồ vật và đặc điểm.",
-          "Up to 3 clear photos. Select a photo for automatic AI category and trait suggestions.",
+          "Tối đa 3 ảnh. Ưu tiên ảnh rõ nét, chụp đủ đồ vật. Kiểm tra ảnh đầu tiên để nhận gợi ý về đồ vật.",
+          "Up to 3 clear photos. Review the first photo to get AI suggestions.",
         )}
       </Text>
-      {analyzing && (
+      {photoToAnalyze && !currentResult && (
         <View style={s.row}>
           <ActivityIndicator size="small" color={colors.green} />
           <Text style={s.muted}>
@@ -333,63 +376,61 @@ function Form() {
           </Text>
         </View>
       )}
-      {analysis && (
+      {currentResult && !analysis && (
+        <Text style={s.muted}>
+          {tr(
+            "Chưa có gợi ý từ ảnh. Bạn vẫn có thể nhập và lưu tin.",
+            "Photo suggestions are unavailable. You can still write and publish.",
+          )}
+        </Text>
+      )}
+      {analysis && (canSuggest || analysis.quality_notice) && (
         <FadeInView duration={240}>
           <View
             style={{
-            backgroundColor: colors.surface,
-            borderWidth: 1,
-            borderColor: colors.line,
-            borderRadius: radius.control,
-            padding: space.md,
-            gap: space.sm,
-          }}
-        >
-          <View style={s.row}>
-            <Icon name="sparkles" size={15} color={colors.emerald} />
-            <Text style={[s.label, { color: colors.ink }]}>
-              {tr("Gợi ý từ ảnh:", "Suggested from photo:")}{" "}
-              {categoryLabel(analysis.suggested_category)}
-            </Text>
-          </View>
-            {Boolean(analysis.suggested_tags.length) && (
-              <View style={{ gap: 6 }}>
-                <Text style={s.muted}>
-                  Bấm vào thẻ để chèn nhanh vào mô tả:
-                </Text>
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.line,
+              borderRadius: radius.control,
+              padding: space.md,
+              gap: space.sm,
+            }}
+          >
+            {canSuggest && (
+              <>
                 <View style={s.row}>
-                  {analysis.suggested_tags.map((tag) => (
-                    <Pressable
-                      key={tag}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Chèn ${tag}`}
-                      onPress={() => appendTagToDescription(tag)}
-                      style={({ pressed }) => ({
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: radius.sm,
-                        backgroundColor: pressed
-                          ? colors.surfaceHover
-                          : colors.card,
-                        borderWidth: 1,
-                        borderColor: colors.line,
-                      })}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 13,
-                          fontWeight: "600",
-                          color: colors.ink,
-                        }}
-                      >
-                        + {tag}
-                      </Text>
-                    </Pressable>
-                  ))}
+                  <Icon name="sparkles" size={15} color={colors.emerald} />
+                  <Text style={[s.label, { color: colors.ink }]}>
+                    {tr("Gợi ý từ ảnh:", "Suggested from photo:")}{" "}
+                    {categoryLabel(analysis.suggested_category)}
+                  </Text>
                 </View>
-              </View>
+                {suggestedTags.length > 0 && (
+                  <Text style={s.muted}>{suggestedTags.join(" · ")}</Text>
+                )}
+                <Text style={s.muted}>
+                  {tr(
+                    "Chỉ điền phần bạn chưa nhập. Hãy kiểm tra lại trước khi lưu tin.",
+                    "Fills only untouched fields. Check the draft before publishing.",
+                  )}
+                </Text>
+                <Button
+                  title={tr("Dùng gợi ý từ ảnh", "Use photo suggestions")}
+                  secondary
+                  disabled={a.busy || !canApply}
+                  onPress={applySuggestion}
+                />
+                {appliedPhoto === photoToAnalyze && (
+                  <Text accessibilityLiveRegion="polite" style={s.muted}>
+                    {tr(
+                      "Đã điền gợi ý vào bản nháp. Bạn có thể sửa trước khi lưu.",
+                      "Suggestions added to the draft. You can edit before publishing.",
+                    )}
+                  </Text>
+                )}
+              </>
             )}
-            {Boolean(analysis.quality_notice) && (
+            {!!analysis.quality_notice && (
               <Text style={[s.muted, { color: colors.amber }]}>
                 {analysis.quality_notice}
               </Text>
@@ -413,8 +454,7 @@ function Form() {
             </Text>
           </View>
           <Text style={[s.muted, { color: colors.amber }]}>
-            Hãy che mờ số CCCD, mã thẻ hoặc mã QR trên ảnh công khai trước khi
-            lưu để tránh lộ thông tin cá nhân và chống nhận vơ.
+            Hãy che số CCCD, mã thẻ hoặc mã QR trước khi công khai ảnh.
           </Text>
         </View>
       )}
@@ -436,39 +476,42 @@ function Form() {
           </View>
         ))}
         {photos.map((p, i) => (
-          <View key={`${p.uri.slice(0, 48)}-${i}`} style={{ gap: 8 }}>
+          <View key={p.id} style={{ gap: 8 }}>
             <Image source={{ uri: p.uri }} style={s.photo} />
-            {Platform.OS === "web" && showDocPrivacyHint && !saved && (
-              <View style={s.row}>
-                <Button
-                  title="Che mờ giữa ảnh"
-                  secondary
-                  disabled={a.busy}
-                  onPress={() => a.run(() => redactPhoto(i, "center"))}
-                />
-                <Button
-                  title="Che mờ phần dưới"
-                  secondary
-                  disabled={a.busy}
-                  onPress={() => a.run(() => redactPhoto(i, "bottom"))}
-                />
-              </View>
-            )}
-            <Button
-              title="Bỏ ảnh"
-              secondary
-              disabled={a.busy}
-              onPress={() => setPhotos(photos.filter((_, j) => i !== j))}
-            />
+            <Text style={s.muted}>{photoReview[p.id] === "masked"
+              ? tr("Đã che thông tin", "Private details masked")
+              : photoReview[p.id] === "checked"
+                ? tr("Đã kiểm tra ảnh", "Photo reviewed")
+                : tr("Chưa kiểm tra ảnh", "Photo needs review")}</Text>
+            <Button secondary title={tr(`Kiểm tra ảnh ${i + 1}`, `Review photo ${i + 1}`)}
+              disabled={a.busy || Boolean(reviewPhoto) || saved}
+              onPress={() => setReviewingId(p.id)} />
+            <Button title={tr("Bỏ ảnh", "Remove photo")} secondary disabled={a.busy || Boolean(reviewPhoto)}
+              onPress={() => setPhotos((current) => current.filter((item) => item.id !== p.id))} />
           </View>
         ))}
       </View>
+      {reviewPhoto && (
+        <PhotoPrivacyEditor key={reviewPhoto.id} photo={reviewPhoto}
+          onClose={() => setReviewingId(undefined)}
+          onConfirm={(photo, redacted) => {
+            setPhotos((current) => current.map((p) => p.id === photo.id ? photo : p));
+            setPhotoReview((current) => ({
+              ...current, [photo.id]: redacted || current[photo.id] === "masked" ? "masked" : "checked",
+            }));
+            setReviewingId(undefined);
+          }}
+        />
+      )}
+      {!reviewPhoto && pendingReview && (
+        <Text style={s.muted}>{tr("Kiểm tra các ảnh chưa duyệt để lưu tin.", "Review the remaining photos before publishing.")}</Text>
+      )}
       <View style={s.row}>
         <Button
           secondary
           title={tr("Chọn ảnh (tối đa 3)", "Select photo (max 3)")}
           icon="image"
-          disabled={a.busy}
+          disabled={a.busy || Boolean(reviewPhoto) || saved}
           onPress={() => a.run(() => add())}
         />
         {Platform.OS !== "web" && (
@@ -476,7 +519,7 @@ function Form() {
             secondary
             title={tr("Chụp ảnh", "Take photo")}
             icon="camera"
-            disabled={a.busy}
+            disabled={a.busy || Boolean(reviewPhoto) || saved}
             onPress={() => a.run(() => add(true))}
           />
         )}
@@ -495,7 +538,7 @@ function Form() {
               ? tr("Thử tải tiếp ảnh", "Retry uploading photos")
               : tr("Lưu tin", "Publish report")
         }
-        disabled={a.busy}
+        disabled={a.busy || Boolean(reviewPhoto) || pendingReview}
         onPress={() => a.run(save)}
       />
       {saved && (

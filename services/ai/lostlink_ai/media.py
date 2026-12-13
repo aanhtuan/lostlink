@@ -1,18 +1,25 @@
 import io
 import warnings
+from base64 import b64encode
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import httpx
+from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, Response
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from .auth import Identity, identity
 from .backend import rest, service_rpc
 from .config import settings
+from .redaction import Masks, flatten, inspect
 
 router = APIRouter()
+OCR_LIMIT = CapacityLimiter(2)
 MAX_BYTES = 8 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 24_000_000
 
@@ -43,8 +50,6 @@ def normalize_image(data: bytes) -> bytes:
 async def read_upload(file: UploadFile) -> bytes:
     data = await file.read(MAX_BYTES + 1)
     try:
-        from starlette.concurrency import run_in_threadpool
-
         return await run_in_threadpool(normalize_image, data)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -66,6 +71,30 @@ async def storage(method: str, bucket: str, path: str, data: bytes | None = None
     if response.is_error:
         raise HTTPException(503, "Kho ảnh tạm thời chưa sẵn sàng")
     return response.content
+
+
+@router.post("/photo-privacy/inspect")
+async def inspect_photo(file: UploadFile = File(), who: Identity = Depends(identity)):
+    info = await to_thread.run_sync(inspect, await read_upload(file), limiter=OCR_LIMIT)
+    return JSONResponse(jsonable_encoder(info), headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/photo-privacy/flatten")
+async def flatten_photo(
+    file: UploadFile = File(),
+    masks: str = Form(),
+    who: Identity = Depends(identity),
+):
+    if len(masks) > 10_000:
+        raise HTTPException(422, "Vùng che không hợp lệ")
+    try:
+        regions = Masks.model_validate_json(masks).regions
+    except ValidationError as exc:
+        raise HTTPException(422, "Vùng che không hợp lệ") from exc
+    data = await run_in_threadpool(flatten, await read_upload(file), regions)
+    return JSONResponse(
+        {"jpeg": b64encode(data).decode("ascii")}, headers={"Cache-Control": "private, no-store"}
+    )
 
 
 @router.post("/media")

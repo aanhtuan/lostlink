@@ -71,7 +71,7 @@ Profiles; reports/photos; private claims/evidence; messages; meetings; return co
 
 ### Measurable Outcomes
 - **SC-001**: Two verified users finish the complete demo journey; outsiders fail all private access attempts.
-- **SC-002**: Concurrent approvals never produce two approved claims; one-sided confirmations never complete a return.
+- **SC-002**: Concurrent approvals never produce two approved claims. Only the item holder can complete an approved return after both sides agree to the current appointment and while no dispute is open. Completion notifies the recipient, who can report nonreceipt.
 - **SC-003**: APK, iPhone Expo Go and HTTPS Web pass recorded device checks; server demo independent of a developer machine.
 - **SC-004**: Locked object-separated dataset meets Recall@5 >=80% target or reports measured shortfall honestly; CPU latency/RAM and <=500,000 VND/month infrastructure documented.
 

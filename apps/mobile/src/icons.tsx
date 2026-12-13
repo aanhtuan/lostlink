@@ -20,6 +20,7 @@ export type IconName =
   | "checkCircle"
   | "chevronRight"
   | "clock"
+  | "contact"
   | "documents"
   | "handshake"
   | "image"
@@ -176,6 +177,14 @@ function renderGlyph(name: IconName, color: string, sw: number) {
           <Line x1="8" y1="3" x2="8" y2="6.5" {...common} />
           <Line x1="16" y1="3" x2="16" y2="6.5" {...common} />
           <Line x1="3.5" y1="9.5" x2="20.5" y2="9.5" {...common} />
+        </>
+      );
+    case "contact":
+      return (
+        <>
+          <Rect x="3.5" y="5" width="17" height="14" rx="2" {...common} />
+          <Circle cx="9" cy="10" r="1.6" {...common} />
+          <Path d="M6.5 15a2.5 2.5 0 0 1 5 0M15 10h2.5M15 14h2.5" {...common} />
         </>
       );
     case "camera":

@@ -12,6 +12,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint -w apps/mobile
       - run: npm run typecheck
       - run: npm run export:web
       - uses: actions/upload-artifact@v4
@@ -25,6 +26,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.12.19'
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-vie
       - run: uv sync --project services/ai --locked
       - run: uv run --project services/ai ruff check --config services/ai/ruff.toml services/ai supabase/tests scripts
       - run: uv run --project services/ai pytest services/ai/tests -q
@@ -67,8 +69,27 @@ jobs:
               else:
                   raise SystemExit('Service did not become ready')
           PY
-      - run: RUN_LOSTLINK_INTEGRATION=1 uv run --project services/ai pytest supabase/tests -q
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
-      - if: always()
-        run: npx supabase stop
+      - name: Run all browser journeys on the disposable runner stack
+        env:
+          RUN_LOSTLINK_CONNECTION_E2E: "1"
+          LOSTLINK_CONNECTION_STATUS: ${{ runner.temp }}/lostlink-supabase-status.json
+        run: |
+          umask 077
+          npx supabase status -o json > "$LOSTLINK_CONNECTION_STATUS"
+          npx playwright test
+      - run: RUN_LOSTLINK_INTEGRATION=1 uv run --project services/ai pytest supabase/tests -q
+      - name: Destroy disposable runner data
+        if: always()
+        run: npx supabase stop --no-backup
+      - name: Save Playwright failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lostlink-browser-failures
+          path: |
+            artifacts/playwright/**/test-failed-*.png
+            artifacts/playwright/**/trace.zip
+            artifacts/browser-results.json
+          if-no-files-found: ignore
+          retention-days: 3

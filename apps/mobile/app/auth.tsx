@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
-import { supabase } from "../src/client";
+import { rpc, supabase } from "../src/client";
 import { useTheme } from "../src/theme";
 import { FadeInView } from "../src/motion";
 import {
@@ -16,6 +16,13 @@ import {
   useI18n,
   useStyles,
 } from "../src/ui";
+
+async function openSignedInHome() {
+  const admin =
+    Platform.OS === "web" &&
+    (await rpc<boolean>("is_admin").catch(() => false));
+  router.replace(admin ? "/admin" : "/");
+}
 
 export default function Auth() {
   const { colors } = useTheme();
@@ -56,9 +63,7 @@ export default function Auth() {
         const { error } = await supabase.auth.exchangeCodeForSession(code);
         cleanWebUrl();
         if (error) {
-          if (
-            /flow state|code verifier|expired|already/i.test(error.message)
-          ) {
+          if (/flow state|code verifier|expired|already/i.test(error.message)) {
             setMode("login");
             setNotice(
               "Email đã được xác minh (phiên tự động đăng nhập từ liên kết đã hết hạn). Bạn hãy đăng nhập bằng email và mật khẩu bên dưới.",
@@ -74,7 +79,7 @@ export default function Auth() {
           );
         } else {
           setNotice("Đã xác minh email và đăng nhập thành công.");
-          router.replace("/");
+          await openSignedInHome();
         }
       });
     } else if (hash.get("access_token") && hash.get("refresh_token")) {
@@ -92,7 +97,7 @@ export default function Auth() {
           );
         } else {
           setNotice("Liên kết đã xác thực.");
-          router.replace("/");
+          await openSignedInHome();
         }
       });
     }
@@ -122,7 +127,7 @@ export default function Auth() {
         }
         throw error;
       }
-      router.replace("/");
+      await openSignedInHome();
     } else if (mode === "signup") {
       if (!name.trim()) throw new Error("Nhập tên hiển thị");
       const { error } = await supabase.auth.signUp({
@@ -243,7 +248,10 @@ export default function Auth() {
               <Text style={[s.text, { color: colors.ink }]}>{notice}</Text>
               {mode === "signup" && Boolean(email.trim()) && (
                 <Button
-                  title={tr("Gửi lại email xác minh", "Resend verification email")}
+                  title={tr(
+                    "Gửi lại email xác minh",
+                    "Resend verification email",
+                  )}
                   secondary
                   disabled={a.busy}
                   onPress={() => a.run(resendVerification)}

@@ -1,5 +1,3 @@
-import { Platform } from "react-native";
-
 export type VerificationHint = {
   label: string;
   template: string;
@@ -58,62 +56,4 @@ export function detectSensitiveText(text: string): string[] {
     warnings.push("địa chỉ email");
   }
   return warnings;
-}
-
-/**
- * Redact a horizontal band on an image directly in the browser canvas before upload.
- * Produces a flattened JPEG data URI so the blurred pixels cannot be reversed.
- */
-export async function blurPhotoBandOnWeb(
-  uri: string,
-  band: "top" | "center" | "bottom" = "center",
-): Promise<string> {
-  if (Platform.OS !== "web" || typeof document === "undefined") {
-    return uri;
-  }
-  return new Promise((resolve, reject) => {
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      const w = img.naturalWidth || img.width;
-      const h = img.naturalHeight || img.height;
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        resolve(uri);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, w, h);
-
-      const bandH = Math.max(24, Math.round(h * 0.28));
-      const y =
-        band === "top"
-          ? Math.round(h * 0.08)
-          : band === "bottom"
-            ? Math.round(h * 0.64)
-            : Math.round((h - bandH) / 2);
-      const x = Math.round(w * 0.06);
-      const bw = Math.round(w * 0.88);
-
-      // Strong pixelation + blur pass so sensitive numbers are irreversibly obscured.
-      const small = document.createElement("canvas");
-      small.width = Math.max(8, Math.round(bw / 18));
-      small.height = Math.max(6, Math.round(bandH / 18));
-      const sctx = small.getContext("2d");
-      if (sctx) {
-        sctx.drawImage(canvas, x, y, bw, bandH, 0, 0, small.width, small.height);
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(small, 0, 0, small.width, small.height, x, y, bw, bandH);
-        ctx.imageSmoothingEnabled = true;
-      }
-      ctx.fillStyle = "rgba(15, 29, 48, 0.22)";
-      ctx.fillRect(x, y, bw, bandH);
-
-      resolve(canvas.toDataURL("image/jpeg", 0.9));
-    };
-    img.onerror = () => reject(new Error("Không thể xử lý làm mờ ảnh này."));
-    img.src = uri;
-  });
 }

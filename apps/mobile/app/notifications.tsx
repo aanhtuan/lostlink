@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { supabase, unwrap, rpc } from "../src/client";
-import { radius, space, useTheme } from "../src/theme";
+import { space, useTheme } from "../src/theme";
 import { Icon } from "../src/icons";
 import { FadeInView, PulseDot } from "../src/motion";
+import { useUnreadNotifications } from "../src/unreadNotifications";
 import {
   Button,
   Card,
@@ -19,6 +20,7 @@ import {
 } from "../src/ui";
 
 const PAGE_SIZE = 15;
+let listChannelSequence = 0;
 
 type Notice = {
   id: string;
@@ -47,6 +49,7 @@ export default function Notifications() {
 }
 
 function List() {
+  const { refresh } = useUnreadNotifications();
   const { colors } = useTheme();
   const { tr, dateLocale } = useI18n();
   const s = useStyles();
@@ -76,7 +79,7 @@ function List() {
 
   useEffect(() => {
     const c = supabase
-      .channel("notifications")
+      .channel(`notification-list:${++listChannelSequence}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications" },
@@ -125,6 +128,7 @@ function List() {
             duration={260}
           >
             <Card
+              testID={`notification-${n.id}`}
               style={[
                 { padding: space.lg, gap: space.md },
                 !n.is_read && {
@@ -144,9 +148,7 @@ function List() {
               >
                 <View style={{ flex: 1, minWidth: 220, gap: 6 }}>
                   <View style={[s.row, { gap: 8 }]}>
-                    {!n.is_read && (
-                      <PulseDot color={colors.emerald} size={7} />
-                    )}
+                    {!n.is_read && <PulseDot color={colors.emerald} size={7} />}
                     <Text
                       accessibilityRole="header"
                       aria-level={2}
@@ -169,6 +171,7 @@ function List() {
                   onPress={() =>
                     a.run(async () => {
                       await rpc("mark_notification", { p_id: n.id });
+                      refresh();
                       if (n.claim_id)
                         router.push({
                           pathname: "/claim/[id]",

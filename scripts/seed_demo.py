@@ -1,6 +1,7 @@
 """Provision synthetic LOCAL-only demo identities; private credentials stay ignored."""
 
 import json
+import os
 import secrets
 import uuid
 from pathlib import Path
@@ -46,12 +47,17 @@ def write_account_markdown(accounts):
     account_path.write_text("\n".join(lines) + "\n")
 
 
-cfg = dotenv_values(root / "services/ai/.env")
+fixture_env = os.getenv("LOSTLINK_TEST_ENV")
+fixture_accounts = os.getenv("LOSTLINK_TEST_ACCOUNTS")
+if bool(fixture_env) != bool(fixture_accounts):
+    raise SystemExit("Set both fixture environment and fixture account paths.")
+cfg = dotenv_values(fixture_env or root / "services/ai/.env")
 url = cfg["SUPABASE_URL"]
-assert url in ("http://127.0.0.1:56321", "http://localhost:56321"), (
-    "Local LostLink only"
+expected_urls = ("http://127.0.0.1:57321",) if fixture_env else (
+    "http://127.0.0.1:56321", "http://localhost:56321"
 )
-path = root / "artifacts/local-demo.json"
+assert url in expected_urls, "Local LostLink only"
+path = Path(fixture_accounts) if fixture_accounts else root / "artifacts/local-demo.json"
 if path.exists():
     accounts = json.loads(path.read_text())
     updated = 0
@@ -75,11 +81,13 @@ if path.exists():
                 (demo_names[identity], account["id"], old_name, account["email"]),
             ).rowcount
     print(f"Updated {updated} legacy demo display-name fields.")
-    write_account_markdown(accounts)
-    print("Existing private demo credentials retained in artifacts/local-demo.json")
-    print("Local login reference saved privately in accound.md")
+    if not fixture_accounts:
+        write_account_markdown(accounts)
+    print("Existing synthetic credentials retained in the private account file.")
+    if not fixture_accounts:
+        print("Local login reference saved privately in accound.md")
     raise SystemExit(0)
-path.parent.mkdir(exist_ok=True)
+path.parent.mkdir(parents=True, exist_ok=True)
 output = {}
 headers = {
     "apikey": cfg["SUPABASE_SERVICE_ROLE_KEY"],
@@ -108,8 +116,6 @@ with psycopg.connect(cfg["DATABASE_URL"], autocommit=True) as db:
     )
 path.write_text(json.dumps(output, indent=2) + "\n")
 path.chmod(0o600)
-write_account_markdown(output)
-print(
-    "Created four synthetic local users; credentials saved privately in "
-    "artifacts/local-demo.json and accound.md."
-)
+if not fixture_accounts:
+    write_account_markdown(output)
+print("Created four synthetic local users; credentials saved privately.")

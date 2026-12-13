@@ -120,6 +120,7 @@ export type Report = {
   ai_status: string;
   revision: number;
   reasons?: string[];
+  return_unverified?: boolean;
 };
 export type Claim = {
   id: string;
@@ -127,7 +128,16 @@ export type Claim = {
   claimant_id: string;
   lost_report_id: string | null;
   status: string;
+  handover_review_state?: "pending" | "confirmed" | "unverified" | null;
 };
+export const claimStatusKey = (claim: Claim) =>
+  claim.handover_review_state
+    ? `handover_${claim.handover_review_state}`
+    : claim.status;
+
+export const reportStatusKey = (status: string, returnUnverified?: boolean) =>
+  status === "returned" && returnUnverified ? "return_unverified" : status;
+
 export type Media = {
   id: string;
   report_id: string | null;

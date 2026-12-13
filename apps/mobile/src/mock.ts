@@ -178,6 +178,7 @@ seedMedia(
 );
 
 const db: Record<string, AnyRow[]> = {
+  admins: [{ user_id: USER_MINH.id }],
   profiles: [
     {
       id: USER_MINH.id,
@@ -418,6 +419,7 @@ const db: Record<string, AnyRow[]> = {
       created_at: hoursAgo(1.2),
     },
   ],
+  claim_contact_proposals: [],
   meetings: [
     {
       id: "mtg-airpods-1",
@@ -485,6 +487,19 @@ function notifyRealtime(table: string) {
   if (subs) subs.forEach((cb) => cb());
 }
 
+function endMockContactSharing(claimId: string) {
+  for (const proposal of db.claim_contact_proposals) {
+    if (
+      proposal.claim_id === claimId &&
+      ["proposed", "accepted"].includes(proposal.status)
+    ) {
+      proposal.status = "revoked";
+      proposal.value = null;
+    }
+  }
+  notifyRealtime("claim_contact_proposals");
+}
+
 function emitAuth(event: string, session: Session | null) {
   currentSession = session;
   authListeners.forEach((cb) => cb(event, session));
@@ -492,6 +507,7 @@ function emitAuth(event: string, session: Session | null) {
 
 class MockQuery implements PromiseLike<{ data: any; error: null; count: number | null }> {
   private table: string;
+  private columns = "*";
   private wantCount = false;
   private filters: ((row: AnyRow) => boolean)[] = [];
   private sortCol: string | null = null;
@@ -505,13 +521,28 @@ class MockQuery implements PromiseLike<{ data: any; error: null; count: number |
     this.table = table;
   }
 
-  select(_cols = "*", opts?: { count?: "exact" }) {
+  select(cols = "*", opts?: { count?: "exact" }) {
+    this.columns = cols;
     if (opts?.count === "exact") this.wantCount = true;
     return this;
   }
 
   eq(col: string, val: unknown) {
     this.filters.push((row) => row[col] === val);
+    return this;
+  }
+
+  is(col: string, val: null) {
+    this.filters.push((row) => (row[col] ?? null) === val);
+    return this;
+  }
+
+  not(col: string, operator: "is", val: null) {
+    if (operator === "is") this.filters.push((row) => (row[col] ?? null) !== val);
+    return this;
+  }
+
+  returns() {
     return this;
   }
 
@@ -572,6 +603,12 @@ class MockQuery implements PromiseLike<{ data: any; error: null; count: number |
 
   private execute() {
     let rows = [...(db[this.table] ?? [])];
+    if (this.table === "profiles" && this.columns.includes("membership:admins(")) {
+      rows = rows.map((row) => ({
+        ...row,
+        membership: db.admins.find((admin) => admin.user_id === row.id) ?? null,
+      }));
+    }
     for (const fn of this.filters) rows = rows.filter(fn);
     const total = rows.length;
     if (this.sortCol) {
@@ -586,6 +623,12 @@ class MockQuery implements PromiseLike<{ data: any; error: null; count: number |
     }
     if (this.limitCount !== null) {
       rows = rows.slice(0, this.limitCount);
+    }
+    if (this.table === "abuse_reports" && this.columns.includes("report:reports(")) {
+      rows = rows.map((row) => ({
+        ...row,
+        report: db.reports.find((report) => report.id === row.report_id) ?? null,
+      }));
     }
     if (this.singleMode === "single") {
       return {
@@ -712,12 +755,12 @@ export async function mockRpc<T = unknown>(
 
   switch (name) {
     case "is_admin":
-      return true as T;
+      return db.admins.some((admin) => admin.user_id === userId) as T;
 
     case "my_accountability":
       return {
         display_name: displayName,
-        is_admin: true,
+        is_admin: db.admins.some((admin) => admin.user_id === userId),
         suspended: false,
         sanctions: db.account_sanctions,
         cases: db.abuse_reports.filter((x) => x.claim_id),
@@ -821,6 +864,7 @@ export async function mockRpc<T = unknown>(
       const claim = db.claims.find((c) => c.id === args.p_claim_id);
       if (claim) {
         claim.status = "withdrawn";
+        endMockContactSharing(claim.id);
         notifyRealtime("claims");
       }
       return null as T;
@@ -830,6 +874,7 @@ export async function mockRpc<T = unknown>(
       const claim = db.claims.find((c) => c.id === args.p_claim_id);
       if (claim) {
         claim.status = "disputed";
+        endMockContactSharing(claim.id);
         db.abuse_reports.unshift({
           id: `case-${Math.random().toString(36).slice(2, 8)}`,
           report_id: claim.report_id,
@@ -852,6 +897,86 @@ export async function mockRpc<T = unknown>(
         created_at: new Date().toISOString(),
       });
       notifyRealtime("messages");
+      return null as T;
+    }
+
+    case "list_claim_contacts": {
+      const claim = db.claims.find((c) => c.id === args.p_claim_id);
+      const report = db.reports.find((r) => r.id === claim?.report_id);
+      if (!claim || ![claim.claimant_id, report?.owner_id].includes(userId))
+        return [] as T;
+      return db.claim_contact_proposals
+        .filter((p) => p.claim_id === claim.id)
+        .map((p) => ({
+          ...p,
+          value:
+            claim.status === "approved" && !report?.hidden &&
+            report?.status === "open" &&
+            (p.proposer_id === userId || p.status === "accepted")
+              ? p.value
+              : null,
+        })) as T;
+    }
+
+    case "propose_claim_contact": {
+      const claim = db.claims.find((c) => c.id === args.p_claim_id);
+      const report = db.reports.find((r) => r.id === claim?.report_id);
+      if (
+        claim?.status !== "approved" ||
+        report?.status !== "open" || report.hidden ||
+        ![claim.claimant_id, report.owner_id].includes(userId)
+      )
+        throw new Error("Chỉ có thể đề xuất liên lạc trong cuộc trò chuyện đang mở");
+      const existing = db.claim_contact_proposals.filter(
+        (p) => p.claim_id === claim.id && p.proposer_id === userId,
+      );
+      if (existing.some((p) => p.id === args.p_request_id))
+        return args.p_request_id as T;
+      if (existing.some((p) => ["proposed", "accepted"].includes(p.status)))
+        throw new Error("Hãy thu hồi đề xuất hiện tại trước khi gửi đề xuất mới");
+      db.claim_contact_proposals.push({
+        id: args.p_request_id,
+        claim_id: claim.id,
+        proposer_id: userId,
+        kind: args.p_kind,
+        value:
+          args.p_kind === "phone"
+            ? args.p_value.replace(/[(). -]/g, "")
+            : args.p_value,
+        status: "proposed",
+        created_at: new Date().toISOString(),
+      });
+      notifyRealtime("claim_contact_proposals");
+      return args.p_request_id as T;
+    }
+
+    case "answer_claim_contact": {
+      const proposal = db.claim_contact_proposals.find(
+        (p) => p.id === args.p_proposal_id,
+      );
+      const claim = db.claims.find((c) => c.id === proposal?.claim_id);
+      const report = db.reports.find((r) => r.id === claim?.report_id);
+      if (
+        !proposal || !claim || ![claim.claimant_id, report?.owner_id].includes(userId)
+      )
+        throw new Error("Không có quyền cập nhật đề xuất này");
+      if (
+        args.p_action === "revoke" &&
+        proposal.proposer_id === userId &&
+        ["proposed", "accepted"].includes(proposal.status)
+      ) {
+        proposal.status = "revoked";
+      } else if (
+        claim.status === "approved" && report?.status === "open" && !report.hidden &&
+        proposal.proposer_id !== userId && proposal.status === "proposed" &&
+        ["accept", "decline"].includes(args.p_action)
+      ) {
+        proposal.status = args.p_action === "accept" ? "accepted" : "declined";
+      } else {
+        throw new Error("Bạn không thể thực hiện thao tác này");
+      }
+      if (proposal.status !== "accepted") proposal.value = null;
+      notifyRealtime("claim_contact_proposals");
       return null as T;
     }
 
@@ -883,6 +1008,7 @@ export async function mockRpc<T = unknown>(
       const claim = db.claims.find((c) => c.id === args.p_claim_id);
       if (claim) {
         claim.status = "completed";
+        endMockContactSharing(claim.id);
         const rep = db.reports.find((r) => r.id === claim.report_id);
         if (rep) rep.status = "returned";
         db.notifications.unshift({
@@ -910,6 +1036,7 @@ export async function mockRpc<T = unknown>(
         id: `ab-${Date.now()}`,
         report_id: args.p_report_id,
         claim_id: null,
+        creator_id: userId,
         reason: args.p_reason,
         resolved: false,
         created_at: new Date().toISOString(),
@@ -921,9 +1048,19 @@ export async function mockRpc<T = unknown>(
       if (args.p_action === "hide" || args.p_action === "unhide") {
         const rep = db.reports.find((r) => r.id === args.p_target);
         if (rep) rep.hidden = args.p_action === "hide";
-      } else if (args.p_action === "resolve_abuse") {
+      } else if (args.p_action === "resolve_abuse" || args.p_action === "resolve_abuse_hide") {
         const ab = db.abuse_reports.find((x) => x.id === args.p_target);
-        if (ab) ab.resolved = true;
+        if (ab) {
+          ab.resolved = true;
+          ab.decision_reason = args.p_note;
+          if (args.p_action === "resolve_abuse_hide") {
+            const rep = db.reports.find((r) => r.id === ab.report_id);
+            if (rep) rep.hidden = true;
+          }
+        }
+      } else if (args.p_action === "restore") {
+        const profile = db.profiles.find((p) => p.id === args.p_target);
+        if (profile) profile.suspended = false;
       }
       db.audit_log.unshift({
         id: db.audit_log.length + 1,

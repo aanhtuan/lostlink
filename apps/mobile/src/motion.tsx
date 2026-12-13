@@ -73,7 +73,7 @@ export function FadeInView({
   style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReducedMotion();
-  const progress = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const [progress] = useState(() => new Animated.Value(reduced ? 1 : 0));
 
   useEffect(() => {
     if (reduced) {
@@ -135,7 +135,12 @@ export function ScalePressable({
   style?: PressableProps["style"];
 }) {
   const reduced = useReducedMotion();
-  const scale = useRef(new Animated.Value(1)).current;
+  const [scale] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    if (reduced || disabled) scale.setValue(1);
+    return () => scale.stopAnimation();
+  }, [disabled, reduced, scale]);
 
   function animateTo(toValue: number, duration: number) {
     if (reduced || disabled) return;
@@ -186,11 +191,6 @@ export function CountUpNumber({
   const prevRef = useRef(reduced ? value : 0);
 
   useEffect(() => {
-    if (reduced) {
-      setDisplay(value);
-      prevRef.current = value;
-      return;
-    }
     const startVal = prevRef.current;
     const diff = value - startVal;
     if (diff === 0) return;
@@ -199,22 +199,21 @@ export function CountUpNumber({
     const start = Date.now();
     const step = () => {
       const elapsed = Date.now() - start;
-      const t = Math.min(1, elapsed / duration);
+      const t = reduced || duration <= 0 ? 1 : Math.min(1, elapsed / duration);
       // Exponential ease-out: 1 - 2^(-10t)
       const eased = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
       const next = Math.round(startVal + diff * eased);
+      prevRef.current = next;
       setDisplay(next);
       if (t < 1) {
         frame = requestAnimationFrame(step);
-      } else {
-        prevRef.current = value;
       }
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [value, duration, reduced]);
 
-  return <Text style={style}>{display}</Text>;
+  return <Text style={style}>{reduced ? value : display}</Text>;
 }
 
 /**
@@ -228,7 +227,7 @@ export function PulseDot({
   size?: number;
 }) {
   const reduced = useReducedMotion();
-  const pulse = useRef(new Animated.Value(1)).current;
+  const [pulse] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     if (reduced) {
@@ -274,7 +273,7 @@ export function PulseDot({
 export function SkeletonBox({ style }: { style?: StyleProp<ViewStyle> }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
-  const opacity = useRef(new Animated.Value(0.6)).current;
+  const [opacity] = useState(() => new Animated.Value(0.6));
 
   useEffect(() => {
     if (reduced) {
@@ -302,6 +301,8 @@ export function SkeletonBox({ style }: { style?: StyleProp<ViewStyle> }) {
   }, [opacity, reduced]);
 
   return (
-    <Animated.View style={[{ backgroundColor: colors.surface, opacity }, style]} />
+    <Animated.View
+      style={[{ backgroundColor: colors.surface, opacity }, style]}
+    />
   );
 }

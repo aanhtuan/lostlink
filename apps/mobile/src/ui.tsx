@@ -18,15 +18,13 @@ import {
 import { Link } from "expo-router";
 import { useSession } from "./session";
 import {
+  reportStatusKey,
   api,
   configured,
   supabase,
   type Report,
-  categories,
-  states,
 } from "./client";
 import {
-  colors,
   darkColors,
   font,
   space,
@@ -327,14 +325,17 @@ export function Page({
 export function Card({
   children,
   style,
+  testID,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }) {
   const { width } = useWindowDimensions();
   const s = useStyles();
   return (
     <View
+      testID={testID}
       style={[
         s.card,
         width < breakpoints.tablet && { padding: space.lg },
@@ -348,20 +349,26 @@ export function Card({
 
 export function Button({
   title,
+  accessibilityLabel,
+  expanded,
   onPress,
   secondary = false,
   disabled = false,
   icon,
   fullWidth = false,
   loading = false,
+  minHeight,
 }: {
   title: string;
+  accessibilityLabel?: string;
+  expanded?: boolean;
   onPress: () => void;
   secondary?: boolean;
   disabled?: boolean;
   icon?: IconName;
   fullWidth?: boolean;
   loading?: boolean;
+  minHeight?: number;
 }) {
   const { colors: c } = useTheme();
   const s = useStyles();
@@ -374,8 +381,8 @@ export function Button({
       scaleTo={0.98}
       containerStyle={fullWidth ? { width: "100%" } : undefined}
       accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ disabled: blocked, busy: loading }}
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={{ disabled: blocked, busy: loading, expanded }}
       disabled={blocked}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
@@ -386,6 +393,7 @@ export function Button({
         s.button,
         secondary && s.secondary,
         fullWidth && { width: "100%" },
+        minHeight !== undefined && { minHeight },
         (hovered || pressed) &&
           !blocked && {
             backgroundColor: secondary ? c.surfaceHover : c.greenHover,
@@ -696,6 +704,7 @@ function FilterChip({
       scaleTo={0.98}
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      aria-pressed={selected}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
@@ -1151,10 +1160,15 @@ export function ReportCard({
                 {report.area || tr("Chưa có khu vực", "No area specified")}
               </Text>
             </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            >
               {report.status && report.status !== "open" && (
                 <Text style={[s.muted, { fontSize: 12 }]}>
-                  {stateLabel(report.status)} ·{" "}
+                  {stateLabel(
+                    reportStatusKey(report.status, report.return_unverified),
+                  )}{" "}
+                  ·{" "}
                 </Text>
               )}
               <View

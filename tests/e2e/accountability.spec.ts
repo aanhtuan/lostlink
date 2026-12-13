@@ -1,11 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
+import { signInAdmin } from "./admin-sign-in";
 import { randomBytes, randomUUID } from "node:crypto";
 
 // Isolated synthetic identities; never suspend retained demo accounts.
 const cfg = Object.fromEntries(
   fs
-    .readFileSync("services/ai/.env", "utf8")
+    .readFileSync(process.env.LOSTLINK_TEST_ENV || "services/ai/.env", "utf8")
     .split("\n")
     .filter((x) => x.includes("=") && !x.startsWith("#"))
     .map((x) => {
@@ -14,12 +15,20 @@ const cfg = Object.fromEntries(
     }),
 );
 if (
-  !["http://127.0.0.1:56321", "http://localhost:56321"].includes(
-    cfg.SUPABASE_URL,
-  )
+  ![
+    "http://127.0.0.1:56321",
+    "http://localhost:56321",
+    "http://127.0.0.1:57321",
+    "http://127.0.0.1:59321",
+  ].includes(cfg.SUPABASE_URL)
 )
   throw new Error("Local LostLink tests only");
-const demo = JSON.parse(fs.readFileSync("artifacts/local-demo.json", "utf8"));
+const demo = JSON.parse(
+  fs.readFileSync(
+    process.env.LOSTLINK_TEST_ACCOUNTS || "artifacts/local-demo.json",
+    "utf8",
+  ),
+);
 type Identity = {
   id: string;
   name: string;
@@ -120,8 +129,198 @@ async function setup() {
     p_meeting_id: meeting,
     p_accept: true,
   });
-  return { holder, recipient, claimId };
+  return { holder, recipient, claimId, found };
 }
+
+test("admin can review a reported post, audit the decision and restore visibility", async ({
+  browser,
+}) => {
+  const author = await identity("Người đăng thử nghiệm");
+  const reporter = await identity("Người báo cáo thử nghiệm");
+  const title = `Túi thử kiểm duyệt ${randomUUID().slice(0, 8)}`;
+  const reason = `Nội dung báo cáo cho ${title}`;
+  const decision = `Đã xem nội dung và ẩn ${title}`;
+  const post = await rpc(author.token, "save_report", {
+    p_id: randomUUID(),
+    p_kind: "FOUND",
+    p_title: title,
+    p_description: "Tin tổng hợp dùng để kiểm thử luồng quản trị.",
+    p_category: "bags",
+    p_area: "Đà Nẵng",
+    p_occurred_at: new Date().toISOString(),
+  });
+  const ordinary = await browser.newPage();
+  const admin = await browser.newPage({
+    viewport: { width: 1280, height: 1200 },
+    reducedMotion: "reduce",
+  });
+  const consoleErrors: string[] = [];
+  admin.on("pageerror", (error) => consoleErrors.push(error.message));
+  admin.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      message.text().startsWith("Unexpected text node")
+    ) {
+      consoleErrors.push(message.text());
+    }
+  });
+  try {
+    await login(ordinary, reporter);
+    await ordinary.goto(`/report/${post}`);
+    await ordinary
+      .getByRole("textbox", { name: "Lý do báo cáo", exact: true })
+      .fill(reason);
+    await ordinary
+      .getByRole("button", { name: "Gửi quản trị viên", exact: true })
+      .click();
+    await expect(
+      ordinary.getByText("Đã gửi báo cáo cho quản trị viên.", { exact: true }),
+    ).toBeVisible();
+    await ordinary.goto("/admin");
+    await expect(
+      ordinary.getByText("Tài khoản của bạn không có quyền quản trị", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      ordinary.getByRole("button", { name: "Tin bị báo cáo", exact: true }),
+    ).toHaveCount(0);
+
+    await signInAdmin(admin, demo.admin);
+    await admin.goto("/admin");
+    await admin
+      .getByRole("button", { name: new RegExp(`^Mở hồ sơ: ${title},`) })
+      .click();
+    await expect(admin.getByText(reason, { exact: true })).toBeVisible();
+    await admin
+      .getByRole("button", { name: "Về tổng quan", exact: true })
+      .click();
+    await admin
+      .getByRole("button", { name: "Mở hàng đợi hồ sơ", exact: true })
+      .click();
+    await expect(
+      admin.getByRole("button", { name: "Tất cả hồ sơ", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      admin.getByRole("heading", { name: "Hàng đợi hồ sơ" }),
+    ).toBeVisible();
+    const queueRow = admin.getByRole("button", {
+      name: new RegExp(`^Xem hồ sơ: ${title},`),
+    });
+    await expect(queueRow).toBeVisible();
+    await expect(
+      admin.getByRole("button", {
+        name: "Ẩn tin và đóng báo cáo",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await admin.screenshot({ path: "artifacts/admin-queue-mvp.png" });
+    await admin.getByRole("button", { name: "Tổng quan", exact: true }).click();
+    await admin
+      .getByRole("button", { name: "Xem tin bị báo cáo", exact: true })
+      .click();
+    await queueRow.click();
+    const details = admin.getByRole("heading", {
+      name: "Chi tiết hồ sơ",
+      exact: true,
+    });
+    await expect(details).toBeFocused();
+    await expect(admin.getByText(reason, { exact: true })).toBeVisible();
+    await admin
+      .getByRole("button", { name: "Ẩn tin và đóng báo cáo", exact: true })
+      .click();
+    const confirm = admin.getByRole("button", {
+      name: "Xác nhận thao tác",
+      exact: true,
+    });
+    await expect(confirm).toBeDisabled();
+    await admin
+      .getByRole("textbox", { name: "Lý do xử lý", exact: true })
+      .fill(decision);
+    await admin.screenshot({
+      path: "artifacts/admin-review.png",
+      fullPage: true,
+    });
+    await confirm.click();
+    await expect(
+      admin
+        .getByRole("status")
+        .filter({ hasText: /Đã lưu quyết định về tin đăng/ }),
+    ).toBeVisible();
+    await expect(
+      admin.getByText(`Lý do xử lý: ${decision}`, { exact: true }),
+    ).toBeVisible();
+    await expect(admin.getByText("Đã ẩn", { exact: true })).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+
+    await admin
+      .getByRole("button", { name: "Về hàng đợi", exact: true })
+      .click();
+    await expect(admin.getByText("Hồ sơ chờ lâu nhất trước")).toBeVisible();
+    await expect(admin.getByText("Đang tải…", { exact: true })).toHaveCount(0);
+    await expect(queueRow).toHaveCount(0);
+    await admin.getByRole("button", { name: "Đã xử lý", exact: true }).click();
+    await queueRow.click();
+    await expect(
+      admin.getByText(`Lý do xử lý: ${decision}`, { exact: true }),
+    ).toBeVisible();
+    const publicPost = await fetch(
+      cfg.SUPABASE_URL + `/rest/v1/reports?select=id&id=eq.${post}`,
+      {
+        headers: {
+          apikey: cfg.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${reporter.token}`,
+        },
+      },
+    );
+    expect(publicPost.ok).toBeTruthy();
+    expect(await publicPost.json()).toEqual([]);
+    await admin.getByRole("button", { name: "Nhật ký", exact: true }).click();
+    await expect(admin.getByText(decision, { exact: true })).toHaveCount(2);
+
+    await admin.getByRole("button", { name: "Tin đăng", exact: true }).click();
+    await admin
+      .getByRole("textbox", { name: "Tên tin đăng", exact: true })
+      .fill(title);
+    await admin.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    await admin.getByRole("button", { name: "Đã ẩn", exact: true }).click();
+    const result = admin.getByTestId("admin-post-row").filter({
+      has: admin.getByText(title, { exact: true }),
+    });
+    await admin.getByRole("button", { name: "Báo mất", exact: true }).click();
+    await expect(
+      admin.getByText("Không tìm thấy tin. Thử đổi từ khóa hoặc bộ lọc."),
+    ).toBeVisible();
+    await admin.getByRole("button", { name: "Nhặt được", exact: true }).click();
+    await expect(result).toBeVisible();
+    await expect(
+      result.getByRole("textbox", { name: "Lý do xử lý", exact: true }),
+    ).toHaveCount(0);
+    await result
+      .getByRole("button", { name: "Hiện lại tin", exact: true })
+      .click();
+    await result
+      .getByRole("textbox", { name: "Lý do xử lý", exact: true })
+      .fill("Đã xem xét lại và khôi phục hiển thị.");
+    await result
+      .getByRole("button", { name: "Xác nhận thao tác", exact: true })
+      .click();
+    await expect(result).toHaveCount(0);
+    await admin
+      .getByRole("button", { name: "Không bị ẩn", exact: true })
+      .click();
+    await expect(
+      result.getByRole("button", { name: "Ẩn tin", exact: true }),
+    ).toBeVisible();
+    await admin.screenshot({
+      path: "artifacts/admin-moderation.png",
+      fullPage: true,
+    });
+    expect(consoleErrors).toEqual([]);
+  } finally {
+    await Promise.all([admin.close(), ordinary.close()]);
+  }
+});
 
 test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal and revocation", async ({
   browser,
@@ -132,7 +331,10 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
       viewport: { width: 375, height: 812 },
       reducedMotion: "reduce",
     }),
-    adminContext = await browser.newContext();
+    adminContext = await browser.newContext({
+      viewport: { width: 1280, height: 1000 },
+      reducedMotion: "reduce",
+    });
   const holder = await holderContext.newPage(),
     recipient = await recipientContext.newPage(),
     admin = await adminContext.newPage();
@@ -142,7 +344,7 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
   try {
     await login(holder, fixture.holder);
     await login(recipient, fixture.recipient);
-    await login(admin, demo.admin);
+    await signInAdmin(admin, demo.admin);
     await holder.goto(`/claim/${fixture.claimId}`);
     await recipient.goto(`/claim/${fixture.claimId}`);
     await expect(
@@ -202,20 +404,34 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
     await holderCase
       .getByRole("button", { name: "Mở hồ sơ và giải trình", exact: true })
       .click();
-    await holderCase
-      .getByRole("textbox", {
-        name: "Giải trình của bạn (10–2000 ký tự)",
-        exact: true,
-      })
-      .fill("Tôi đề nghị đối chiếu lại thời gian và bằng chứng bàn giao.");
+    const holderStatement = holderCase.getByRole("textbox", {
+      name: "Giải trình của bạn (10–2000 ký tự)",
+      exact: true,
+    });
+    const holderDraft =
+      "Tôi đề nghị đối chiếu lại thời gian và bằng chứng bàn giao.";
+    await holderStatement.fill(holderDraft);
+    const refreshed = holder.waitForResponse(
+      (response) =>
+        response.url().endsWith("/rpc/case_record") && response.ok(),
+    );
+    await holder
+      .getByRole("button", { name: "Làm mới trạng thái", exact: true })
+      .click();
+    await refreshed;
+    await expect(holderStatement).toHaveValue(holderDraft);
     await holderCase
       .getByRole("button", { name: "Gửi / cập nhật giải trình", exact: true })
       .click();
     await admin.goto("/admin");
-    const adminCase = admin.getByTestId(`case-${caseId}`);
-    await adminCase
-      .getByRole("button", { name: "Mở hồ sơ và giải trình", exact: true })
+    await admin
+      .getByRole("button", { name: "Xem tranh chấp bàn giao", exact: true })
       .click();
+    await admin
+      .getByTestId(`admin-queue-${caseId}`)
+      .getByRole("button", { name: /^Xem hồ sơ:/ })
+      .click();
+    const adminCase = admin.getByTestId(`case-${caseId}`);
     await expect(
       adminCase.getByText("Tôi đến điểm hẹn nhưng chưa được nhận lại đồ vật.", {
         exact: false,
@@ -226,6 +442,12 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
         "Bằng chứng riêng không chia sẻ cho quản trị viên 7391.",
         { exact: true },
       ),
+    ).toHaveCount(0);
+    await expect(
+      adminCase.getByText("Lịch hẹn:", { exact: false }),
+    ).toBeVisible();
+    await expect(
+      adminCase.getByText("Quầy tiếp nhận công cộng Đà Nẵng", { exact: false }),
     ).toHaveCount(0);
     await adminCase
       .getByRole("textbox", { name: "Căn cứ đã xác minh", exact: true })
@@ -240,6 +462,9 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
       .fill(
         "Quyết định đình chỉ demo, có quyền giải trình và yêu cầu xem lại.",
       );
+    await adminCase
+      .getByRole("button", { name: "Mở lại yêu cầu", exact: true })
+      .click();
     await adminCase
       .getByRole("button", { name: "Đình chỉ hoạt động 7 ngày", exact: true })
       .click();
@@ -265,11 +490,34 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
       .getByRole("button", { name: "Xem lại quyết định", exact: true })
       .click();
     await expect(
-      adminCase.getByText("Sẽ mở lại yêu cầu;", { exact: false }),
+      adminCase.getByText(
+        "Hai bên sẽ hẹn lại. Xác nhận giao đồ cũ không còn hiệu lực.",
+        { exact: false },
+      ),
     ).toBeVisible();
     await adminCase
       .getByRole("button", { name: "Lưu quyết định đã xem xét", exact: true })
       .click();
+    await expect(
+      admin
+        .getByRole("status")
+        .filter({ hasText: /Đã lưu quyết định tranh chấp/ }),
+    ).toBeVisible();
+    await expect(
+      adminCase.getByText("Đã có quyết định", { exact: true }),
+    ).toBeVisible();
+    await admin
+      .getByRole("button", { name: "Về hàng đợi", exact: true })
+      .click();
+    await expect(admin.getByTestId(`admin-queue-${caseId}`)).toHaveCount(0);
+    await admin.getByRole("button", { name: "Đã xử lý", exact: true }).click();
+    await admin
+      .getByTestId(`admin-queue-${caseId}`)
+      .getByRole("button", { name: /^Xem hồ sơ:/ })
+      .click();
+    await expect(
+      adminCase.getByText("Đã có quyết định", { exact: true }),
+    ).toBeVisible();
     await expect
       .poll(
         async () =>
@@ -291,6 +539,91 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
     await expect(
       holder.getByText("Đang chờ xét khiếu nại", { exact: true }),
     ).toBeVisible();
+    await admin.getByRole("button", { name: "Tài khoản", exact: true }).click();
+    await admin
+      .getByRole("textbox", { name: "Tên tài khoản", exact: true })
+      .fill(fixture.holder.id);
+    await admin.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    await admin
+      .getByRole("button", {
+        name: `Xem hồ sơ tài khoản: ${fixture.holder.name}`,
+        exact: true,
+      })
+      .press("Enter");
+    await expect(
+      admin.getByText(`Mã tài khoản: ${fixture.holder.id}`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      admin.getByText("Đang áp dụng", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      admin.getByText("Có khiếu nại chờ xét", { exact: true }),
+    ).toBeVisible();
+    await admin.screenshot({
+      path: "artifacts/admin-account-detail.png",
+      fullPage: true,
+    });
+    await admin
+      .getByRole("button", { name: "Giao diện sáng", exact: true })
+      .click();
+    await admin.setViewportSize({ width: 375, height: 812 });
+    const details = admin.getByRole("heading", {
+      name: "Hồ sơ tài khoản",
+      exact: true,
+    });
+    await details.scrollIntoViewIfNeeded();
+    await expect(details).toBeInViewport();
+    await expect
+      .poll(() => admin.evaluate(() => document.documentElement.scrollWidth))
+      .toBe(375);
+    await admin.screenshot({ path: "artifacts/admin-account-mobile.png" });
+    await admin.setViewportSize({ width: 1280, height: 1000 });
+    await admin
+      .getByRole("button", { name: "Xem chế tài và khiếu nại", exact: true })
+      .click();
+    await expect(
+      admin.getByText(`Đang xem: ${fixture.holder.name}`, { exact: true }),
+    ).toBeVisible();
+    await admin
+      .getByRole("button", { name: "Khiếu nại chờ xét", exact: true })
+      .click();
+    const sanction = admin.getByTestId(`case-${caseId}`).locator("..");
+    await expect(
+      sanction.getByText("Khiếu nại: Tôi có thông tin mới", { exact: false }),
+    ).toBeVisible();
+    await sanction
+      .getByRole("textbox", {
+        name: "Lý do xét lại hoặc thu hồi quyết định",
+        exact: true,
+      })
+      .fill("Đã đối chiếu thông tin bổ sung, thu hồi quyết định demo.");
+    await sanction
+      .getByRole("button", { name: "Chọn thu hồi quyết định", exact: true })
+      .click();
+    await sanction
+      .getByRole("button", { name: "Xác nhận kết quả xét lại", exact: true })
+      .click();
+    await expect(sanction).toHaveCount(0);
+    await admin
+      .getByRole("button", { name: "Về hồ sơ tài khoản", exact: true })
+      .click();
+    await expect(
+      admin.getByRole("textbox", { name: "Tên tài khoản", exact: true }),
+    ).toHaveValue(fixture.holder.id);
+    await expect(admin.getByText("Đã thu hồi", { exact: true })).toBeVisible();
+    await holder
+      .getByRole("button", { name: "Làm mới hồ sơ tài khoản", exact: true })
+      .click();
+    await expect(
+      holder.getByText("Đã thu hồi quyết định", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      holder.getByText("Hoạt động tài khoản đang tạm dừng.", {
+        exact: false,
+      }),
+    ).toHaveCount(0);
+    expect(await rpc(fixture.holder.token, "is_active")).toBe(true);
+    expect(errors).toEqual([]);
     for (const viewport of [
       { width: 375, height: 812 },
       { width: 844, height: 390 },
@@ -310,44 +643,6 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
         path: `artifacts/accountability-${viewport.width}.png`,
       });
     }
-    await admin
-      .getByRole("button", { name: "Làm mới bảng quản trị", exact: true })
-      .click();
-    const sanction = admin.getByTestId(`case-${caseId}`).locator("..");
-    await expect(
-      sanction.getByText("Khiếu nại: Tôi có thông tin mới", { exact: false }),
-    ).toBeVisible();
-    await sanction
-      .getByRole("textbox", {
-        name: "Lý do xét lại hoặc thu hồi quyết định",
-        exact: true,
-      })
-      .fill("Đã đối chiếu thông tin bổ sung, thu hồi quyết định demo.");
-    await sanction
-      .getByRole("button", { name: "Chọn thu hồi quyết định", exact: true })
-      .click();
-    await sanction
-      .getByRole("button", { name: "Xác nhận kết quả xét lại", exact: true })
-      .click();
-    await expect(
-      sanction.getByText(
-        "Kết quả: Đã đối chiếu thông tin bổ sung, thu hồi quyết định demo.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await holder
-      .getByRole("button", { name: "Làm mới hồ sơ tài khoản", exact: true })
-      .click();
-    await expect(
-      holder.getByText("Đã thu hồi quyết định", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      holder.getByText("Hoạt động tài khoản đang tạm dừng.", {
-        exact: false,
-      }),
-    ).toHaveCount(0);
-    expect(await rpc(fixture.holder.token, "is_active")).toBe(true);
-    expect(errors).toEqual([]);
   } finally {
     await Promise.allSettled([
       holderContext.close(),
@@ -418,9 +713,11 @@ test("delivery retry, recipient notification and nonreceipt report without a cod
     ).toBeVisible();
     // The recipient does not confirm anything; completion and notification already exist.
     await recipient.goto("/notifications");
-    const notice = recipient
-      .getByRole("heading", { name: /Người giao đã xác nhận giao đồ/ })
-      .locator("..");
+    const notice = recipient.getByTestId(/^notification-/).filter({
+      has: recipient.getByRole("heading", {
+        name: /Người giao đã xác nhận giao đồ/,
+      }),
+    });
     await expect(notice).toContainText("Nếu chưa nhận được đồ");
     await notice
       .getByRole("button", { name: "Xem cập nhật", exact: true })
@@ -451,7 +748,7 @@ test("delivery retry, recipient notification and nonreceipt report without a cod
     ).toBeVisible();
     await expect(
       recipient.getByRole("heading", {
-        name: "Giao trả đã hoàn tất",
+        name: "Đang xem xét bàn giao",
         exact: true,
       }),
     ).toBeVisible();
@@ -470,7 +767,7 @@ test("delivery retry, recipient notification and nonreceipt report without a cod
         )
         .toBe(false);
       await recipient
-        .getByRole("heading", { name: "Bàn giao đồ", exact: true })
+        .getByRole("heading", { name: "Đang xem xét bàn giao", exact: true })
         .evaluate((element) => element.scrollIntoView({ block: "center" }));
       await recipient.screenshot({
         path: `artifacts/holder-delivery-${viewport.width}.png`,
@@ -479,5 +776,154 @@ test("delivery retry, recipient notification and nonreceipt report without a cod
   } finally {
     await h.close();
     await r.close();
+  }
+});
+
+test("admin waits for both parties and closes without asserting delivery", async ({
+  browser,
+}) => {
+  const fixture = await setup();
+  await rpc(fixture.holder.token, "complete_handover", {
+    p_claim_id: fixture.claimId,
+  });
+  const contexts = await Promise.all([
+    browser.newContext({ viewport: { width: 390, height: 844 } }),
+    browser.newContext(),
+    browser.newContext(),
+  ]);
+  try {
+    const [admin, recipient, holder] = await Promise.all(
+      contexts.map((context) => context.newPage()),
+    );
+    await Promise.all([
+      signInAdmin(admin, demo.admin),
+      login(recipient, fixture.recipient),
+    ]);
+    await recipient.goto(`/claim/${fixture.claimId}`);
+    await recipient
+      .getByRole("textbox", { name: "Nội dung tranh chấp", exact: true })
+      .fill("Tôi chưa nhận được đồ và chưa thể xác nhận việc bàn giao.");
+    await recipient
+      .getByRole("button", {
+        name: "Tôi chưa nhận được đồ / Báo cáo vấn đề",
+        exact: true,
+      })
+      .click();
+    const pending = recipient.getByRole("heading", {
+      name: "Đang xem xét bàn giao",
+      exact: true,
+    });
+    await expect(pending).toBeVisible();
+    const summary = await rpc(fixture.recipient.token, "my_accountability");
+    const caseId = summary.cases.find(
+      (c: { claim_id: string }) => c.claim_id === fixture.claimId,
+    ).id;
+    await admin
+      .getByRole("button", { name: "Xem tranh chấp bàn giao", exact: true })
+      .click();
+    await admin
+      .getByTestId(`admin-queue-${caseId}`)
+      .getByRole("button", { name: /^Xem hồ sơ:/ })
+      .click();
+    const record = admin.getByTestId(`case-${caseId}`);
+    await expect(record.getByText(/Hạn giải trình:/)).toBeVisible();
+    await expect(record.getByText(/Đã nhận 0\/2 giải trình/)).toBeVisible();
+    const safeClose = record.getByRole("button", {
+      name: "Đóng: chưa xác minh được",
+      exact: true,
+    });
+    await safeClose.click();
+    await record
+      .getByRole("textbox", { name: "Căn cứ đã xác minh", exact: true })
+      .fill(
+        "Lịch sử ghi nhận người giao đã bấm xác nhận. Chưa xác minh việc nhận đồ.",
+      );
+    await record
+      .getByRole("textbox", {
+        name: "Lý do quyết định gửi cho hai bên",
+        exact: true,
+      })
+      .fill("Đóng hồ sơ do chưa xác minh được việc người nhận đã nhận đồ.");
+    const preview = record.getByRole("button", { name: "Xem lại quyết định" });
+    await expect(preview).toBeDisabled();
+    await Promise.all(
+      [fixture.holder, fixture.recipient].map((party) =>
+        rpc(party.token, "submit_case_statement", {
+          p_case_id: caseId,
+          p_body:
+            "Tôi không có thêm thông tin để xác minh việc người nhận đã nhận đồ.",
+        }),
+      ),
+    );
+    await record
+      .getByRole("button", { name: "Làm mới hồ sơ", exact: true })
+      .click();
+    await expect(preview).toBeEnabled();
+    await preview.click();
+    const consequence = record.getByText(/Tin vẫn đóng để tránh giao trùng/);
+    await expect(consequence).toBeVisible();
+    await consequence.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => admin.evaluate(() => document.documentElement.scrollWidth))
+      .toBe(390);
+    await admin.screenshot({ path: "artifacts/admin-handover-decision.png" });
+    await record
+      .getByRole("button", { name: "Lưu quyết định đã xem xét" })
+      .click();
+    await expect(
+      record.getByText("Đã đóng hồ sơ. Chưa xác minh được bàn giao."),
+    ).toBeVisible();
+    await recipient.reload();
+    await expect(
+      recipient.getByRole("heading", {
+        name: "Chưa xác minh được bàn giao",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      recipient.getByRole("heading", {
+        name: "Giao trả đã hoàn tất",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await recipient.goto(`/report/${fixture.found}`);
+    await expect(
+      recipient.getByText("Tin đã đóng", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      recipient.getByText("Đã giao trả", { exact: true }),
+    ).toHaveCount(0);
+    const found = await fetch(
+      cfg.SUPABASE_URL + `/rest/v1/reports?select=title&id=eq.${fixture.found}`,
+      {
+        headers: {
+          apikey: cfg.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${fixture.holder.token}`,
+        },
+      },
+    );
+    expect(found.ok).toBeTruthy();
+    const [{ title }] = await found.json();
+    await admin.getByRole("button", { name: "Mở mục quản trị" }).click();
+    await admin.getByRole("button", { name: "Tin đăng", exact: true }).click();
+    const moderatedPost = admin.getByTestId("admin-post-row").filter({
+      has: admin.getByRole("link", {
+        name: `Xem chi tiết: ${title}`,
+        exact: true,
+      }),
+    });
+    await expect(
+      moderatedPost.getByText("Tin đã đóng", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      moderatedPost.getByText("Đã giao trả", { exact: true }),
+    ).toHaveCount(0);
+    await login(holder, fixture.holder);
+    await holder
+      .getByRole("button", { name: "Tin của tôi", exact: true })
+      .click();
+    await expect(holder.getByText(/^Tin đã đóng ·/)).toBeVisible();
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
   }
 });

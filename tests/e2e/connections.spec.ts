@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import fs from "node:fs";
+import { readDisposableStack } from "./disposable-stack";
 import crypto from "node:crypto";
 
 // This suite writes synthetic accounts/posts only to the disposable local stack.
@@ -31,11 +31,7 @@ for (const kind of ["LOST", "FOUND"] as const) {
     request,
     baseURL,
   }) => {
-    expect(baseURL).toBe("http://localhost:8082");
-    const cfg = JSON.parse(
-      fs.readFileSync("artifacts/lost-connection-test/status.json", "utf8"),
-    );
-    expect(cfg.API_URL).toBe("http://127.0.0.1:57321");
+    const cfg = readDisposableStack(baseURL);
     async function createAccount(name: string): Promise<Account> {
       const account = {
         name,
@@ -283,6 +279,97 @@ for (const kind of ["LOST", "FOUND"] as const) {
           exact: true,
         }),
       ).toHaveCount(0);
+      if (kind === "LOST") {
+        await test.step("Share private contact details in chat, then revoke access", async () => {
+          await responder.setViewportSize({ width: 375, height: 812 });
+          await responder
+            .getByRole("button", { name: "Chuyển sang giao diện sáng" })
+            .click();
+          await author
+            .getByRole("button", {
+              name: "Đề xuất chia sẻ liên lạc",
+              exact: true,
+            })
+            .click();
+          const field = author.getByRole("textbox", {
+            name: "Số điện thoại hoặc email",
+          });
+          const send = author.getByRole("button", {
+            name: "Gửi đề xuất liên lạc",
+          });
+          await field.fill("không hợp lệ");
+          await send.click();
+          await expect(
+            author
+              .getByRole("alert")
+              .filter({ hasText: "Nhập số điện thoại hoặc email hợp lệ." }),
+          ).toBeVisible();
+          await field.fill("+1 (202) 555-0142");
+          await send.click();
+
+          const card = responder.getByTestId("contact-card");
+          const contact = card.getByText("+12025550142", { exact: true });
+          const accept = card.getByRole("button", { name: "Đồng ý xem" });
+          await expect(accept).toBeVisible();
+          await expect(contact).toHaveCount(0);
+          await card.scrollIntoViewIfNeeded();
+          await expect(card).toBeInViewport();
+          expect(
+            await responder.evaluate(
+              () => document.documentElement.scrollWidth,
+            ),
+          ).toBeLessThanOrEqual(375);
+          expect((await accept.boundingBox())!.height).toBeGreaterThanOrEqual(
+            48,
+          );
+          await responder.screenshot({
+            path: test.info().outputPath("contact-pending-375.png"),
+          });
+
+          await accept.click();
+          await expect(contact).toBeVisible();
+          await expect(
+            author.getByTestId("contact-card").getByText("Đã đồng ý chia sẻ"),
+          ).toBeVisible();
+          await expect(outsider.getByTestId("contact-card")).toHaveCount(0);
+          await responder.setViewportSize({ width: 844, height: 390 });
+          await responder
+            .getByRole("button", { name: "Giao diện tối", exact: true })
+            .click();
+          await card.scrollIntoViewIfNeeded();
+          expect(
+            await responder.evaluate(
+              () => document.documentElement.scrollWidth,
+            ),
+          ).toBeLessThanOrEqual(844);
+          await responder.screenshot({
+            path: test.info().outputPath("contact-accepted-844.png"),
+          });
+
+          await author.getByRole("button", { name: "Thu hồi đề xuất" }).click();
+          await expect(
+            card.getByText("Đã thu hồi", { exact: true }),
+          ).toBeVisible();
+          await expect(contact).toHaveCount(0);
+
+          await responder
+            .getByRole("button", { name: "Đề xuất chia sẻ liên lạc" })
+            .click();
+          await responder
+            .getByRole("textbox", { name: "Số điện thoại hoặc email" })
+            .fill("handover@example.test");
+          await responder
+            .getByRole("button", { name: "Gửi đề xuất liên lạc" })
+            .click();
+          await author.getByRole("button", { name: "Từ chối đề xuất" }).click();
+          await expect(
+            responder.getByText("Đã từ chối", { exact: true }),
+          ).toBeVisible();
+          await expect(
+            author.getByText("handover@example.test", { exact: true }),
+          ).toHaveCount(0);
+        });
+      }
       for (const width of [375, 1280]) {
         await holder.setViewportSize({ width, height: 850 });
         const map = holder.getByRole("button", {
@@ -339,14 +426,17 @@ for (const kind of ["LOST", "FOUND"] as const) {
         .click();
       await expect(
         recipient.getByRole("heading", {
-          name: "Giao trả đã hoàn tất",
+          name: "Đang xem xét bàn giao",
           exact: true,
         }),
       ).toBeVisible();
       await author.goto(reportURL);
       await expect(
-        author.getByText("Đã giao trả", { exact: true }),
+        author.getByText("Tin đã đóng", { exact: true }),
       ).toBeVisible();
+      await expect(
+        author.getByText("Đã giao trả", { exact: true }),
+      ).toHaveCount(0);
       expect(errors).toEqual([]);
     } finally {
       await Promise.all(contexts.map((c) => c.close()));

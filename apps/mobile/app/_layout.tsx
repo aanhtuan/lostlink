@@ -24,17 +24,41 @@ import {
 } from "../src/theme";
 import { Icon, type IconName } from "../src/icons";
 import { ScalePressable } from "../src/motion";
+import { NotificationBell } from "../src/NotificationBell";
+import {
+  UnreadNotificationsProvider,
+  unreadNotificationDescriptionId,
+  unreadNotificationText,
+  useUnreadNotifications,
+} from "../src/unreadNotifications";
+import { supabase } from "../src/client";
+import { Button, ErrorText, useAction } from "../src/ui";
 
 const links = [
-  { href: "/" as const, vi: "Khám phá", en: "Explore", icon: "search" as IconName },
-  { href: "/claims" as const, vi: "Yêu cầu", en: "Claims", icon: "handshake" as IconName },
+  {
+    href: "/" as const,
+    vi: "Khám phá",
+    en: "Explore",
+    icon: "search" as IconName,
+  },
+  {
+    href: "/claims" as const,
+    vi: "Yêu cầu",
+    en: "Claims",
+    icon: "handshake" as IconName,
+  },
   {
     href: "/notifications" as const,
     vi: "Thông báo",
     en: "Alerts",
     icon: "bell" as IconName,
   },
-  { href: "/account" as const, vi: "Tài khoản", en: "Account", icon: "user" as IconName },
+  {
+    href: "/account" as const,
+    vi: "Tài khoản",
+    en: "Account",
+    icon: "user" as IconName,
+  },
 ];
 
 function WebThemePolish() {
@@ -308,9 +332,11 @@ function ThemeSwitcher({ compact }: { compact: boolean }) {
 function NavigationLink({
   item,
   mobile = false,
+  unreadCount = 0,
 }: {
   item: (typeof links)[number];
   mobile?: boolean;
+  unreadCount?: number;
 }) {
   const { colors } = useTheme();
   const { tr } = useI18n();
@@ -319,6 +345,7 @@ function NavigationLink({
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const label = tr(item.vi, item.en);
+  const mobileBell = mobile && item.href === "/notifications";
   const selected =
     item.href === "/"
       ? path === "/"
@@ -331,6 +358,16 @@ function NavigationLink({
         accessibilityRole="link"
         accessibilityState={{ selected }}
         accessibilityLabel={label}
+        aria-describedby={
+          Platform.OS === "web" && mobileBell && unreadCount > 0
+            ? unreadNotificationDescriptionId
+            : undefined
+        }
+        accessibilityHint={
+          mobileBell && unreadCount > 0
+            ? unreadNotificationText(unreadCount, tr)
+            : undefined
+        }
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         onPressIn={() => setPressed(true)}
@@ -338,18 +375,26 @@ function NavigationLink({
         style={StyleSheet.flatten([
           mobile ? nav.mobileLink : nav.desktopTab,
           !mobile && selected && nav.desktopTabActive,
-          !mobile && !selected && hovered && { borderBottomColor: colors.inputLine },
+          !mobile &&
+            !selected &&
+            hovered && { borderBottomColor: colors.inputLine },
           mobile && selected && { backgroundColor: colors.surface },
           pressed && { opacity: 0.72 },
         ])}
       >
-        {mobile && (
+        {mobileBell ? (
+          <NotificationBell
+            count={unreadCount}
+            size={18}
+            color={selected ? colors.ink : colors.muted}
+          />
+        ) : mobile ? (
           <Icon
             name={item.icon}
             size={18}
             color={selected ? colors.ink : colors.muted}
           />
-        )}
+        ) : null}
         <Text
           style={{
             fontSize: mobile ? 11.5 : 13.5,
@@ -367,6 +412,7 @@ function NavigationLink({
 
 function Header() {
   const { session } = useSession();
+  const { count } = useUnreadNotifications();
   const { colors } = useTheme();
   const { tr } = useI18n();
   const nav = useNavStyles(colors);
@@ -374,6 +420,7 @@ function Header() {
   const path = usePathname();
   const compact = width < breakpoints.desktop;
   const veryNarrow = width < breakpoints.mobile;
+  const adminAtNarrowWidth = path === "/admin" && veryNarrow;
   const [addHovered, setAddHovered] = useState(false);
   const [addPressed, setAddPressed] = useState(false);
   const [brandHovered, setBrandHovered] = useState(false);
@@ -400,11 +447,13 @@ function Header() {
           { paddingHorizontal: compact ? space.lg : space.xxl },
         ]}
       >
-        <View
-          style={{ flexDirection: "row", alignItems: "center", gap: 24 }}
-        >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 24 }}>
           <View
-            style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: space.sm,
+            }}
           >
             {compact && path !== "/" && (
               <Pressable
@@ -424,7 +473,10 @@ function Header() {
             <Link href="/" asChild>
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel={tr("LostLink · Trang chủ", "LostLink · Home")}
+                accessibilityLabel={tr(
+                  "LostLink · Trang chủ",
+                  "LostLink · Home",
+                )}
                 onHoverIn={() => setBrandHovered(true)}
                 onHoverOut={() => setBrandHovered(false)}
                 style={nav.brand}
@@ -437,7 +489,7 @@ function Header() {
                 >
                   <Text style={nav.brandMonogram}>L</Text>
                 </View>
-                <Text style={nav.brandText}>LostLink</Text>
+                {width >= 350 && <Text style={nav.brandText}>LostLink</Text>}
               </Pressable>
             </Link>
           </View>
@@ -460,25 +512,32 @@ function Header() {
         >
           {session ? (
             <>
-              <ScalePressable
-                scaleTo={0.98}
-                accessibilityRole="button"
-                accessibilityLabel={tr("Đăng tin", "New Post")}
-                onPress={() => router.push("/report/new")}
-                onHoverIn={() => setAddHovered(true)}
-                onHoverOut={() => setAddHovered(false)}
-                onPressIn={() => setAddPressed(true)}
-                onPressOut={() => setAddPressed(false)}
-                style={StyleSheet.flatten([
-                  nav.add,
-                  (addHovered || addPressed) && {
-                    backgroundColor: colors.greenHover,
-                  },
-                ])}
-              >
-                <Icon name="plus" size={13} color={colors.onPrimary} />
-                <Text style={nav.addText}>{tr("Đăng tin", "New Post")}</Text>
-              </ScalePressable>
+              {!adminAtNarrowWidth && (
+                <ScalePressable
+                  scaleTo={0.98}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr("Đăng tin", "New Post")}
+                  onPress={() => router.push("/report/new")}
+                  onHoverIn={() => setAddHovered(true)}
+                  onHoverOut={() => setAddHovered(false)}
+                  onPressIn={() => setAddPressed(true)}
+                  onPressOut={() => setAddPressed(false)}
+                  style={StyleSheet.flatten([
+                    nav.add,
+                    veryNarrow && { width: 36, paddingHorizontal: 0 },
+                    (addHovered || addPressed) && {
+                      backgroundColor: colors.greenHover,
+                    },
+                  ])}
+                >
+                  <Icon name="plus" size={13} color={colors.onPrimary} />
+                  {!veryNarrow && (
+                    <Text style={nav.addText}>
+                      {tr("Đăng tin", "New Post")}
+                    </Text>
+                  )}
+                </ScalePressable>
+              )}
 
               <LanguageSwitcher compact={veryNarrow} />
               <ThemeSwitcher compact={veryNarrow} />
@@ -488,6 +547,14 @@ function Header() {
                   <Pressable
                     accessibilityRole="link"
                     accessibilityLabel={tr("Mở thông báo", "Open alerts")}
+                    aria-describedby={
+                      Platform.OS === "web" && count > 0
+                        ? unreadNotificationDescriptionId
+                        : undefined
+                    }
+                    accessibilityHint={
+                      count > 0 ? unreadNotificationText(count, tr) : undefined
+                    }
                     onHoverIn={() => setBellHovered(true)}
                     onHoverOut={() => setBellHovered(false)}
                     style={StyleSheet.flatten([
@@ -498,8 +565,8 @@ function Header() {
                       },
                     ])}
                   >
-                    <Icon
-                      name="bell"
+                    <NotificationBell
+                      count={count}
                       size={14}
                       color={bellHovered ? colors.ink : colors.muted}
                     />
@@ -564,7 +631,11 @@ function Header() {
                   ])}
                 >
                   <Text style={nav.addText}>{tr("Đăng nhập", "Sign in")}</Text>
-                  <Icon name="arrowUpRight" size={13} color={colors.onPrimary} />
+                  <Icon
+                    name="arrowUpRight"
+                    size={13}
+                    color={colors.onPrimary}
+                  />
                 </Pressable>
               </Link>
             </>
@@ -575,12 +646,59 @@ function Header() {
   );
 }
 
+function AdminHeader() {
+  const { session } = useSession();
+  const { colors } = useTheme();
+  const { tr } = useI18n();
+  const { width } = useWindowDimensions();
+  const nav = useNavStyles(colors);
+  const signOut = useAction();
+  return (
+    <SafeAreaView edges={["top"]} style={nav.header}>
+      <View style={[nav.headerInner, { paddingHorizontal: space.lg }]}>
+        <View style={nav.brand}>
+          <Icon name="shield" size={18} color={colors.emerald} />
+          <Text style={nav.brandText}>LostLink</Text>
+        </View>
+        {session && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: space.sm,
+            }}
+          >
+            <ThemeSwitcher compact={width < breakpoints.mobile} />
+            <Button
+              title={tr("Đăng xuất", "Sign out")}
+              secondary
+              loading={signOut.busy}
+              minHeight={44}
+              onPress={() =>
+                signOut.run(async () => {
+                  const { error } = await supabase.auth.signOut({
+                    scope: "local",
+                  });
+                  if (error) throw error;
+                })
+              }
+            />
+          </View>
+        )}
+      </View>
+      <ErrorText error={signOut.error} />
+    </SafeAreaView>
+  );
+}
+
 function Navigation() {
   const { session } = useSession();
+  const { count } = useUnreadNotifications();
   const { colors, isDark } = useTheme();
   const nav = useNavStyles(colors);
   const { width } = useWindowDimensions();
   const path = usePathname();
+  const adminPage = Platform.OS === "web" && path === "/admin";
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={isDark ? "light" : "dark"} />
@@ -590,16 +708,31 @@ function Navigation() {
           header: () => <Header />,
           contentStyle: { backgroundColor: colors.bg },
         }}
-      />
-      {session && width < breakpoints.desktop && path !== "/auth" && (
-        <SafeAreaView edges={["bottom"]} style={nav.bottom}>
-          <View style={nav.bottomInner}>
-            {links.map((item) => (
-              <NavigationLink key={item.href} item={item} mobile />
-            ))}
-          </View>
-        </SafeAreaView>
-      )}
+      >
+        {Platform.OS === "web" && (
+          <Stack.Screen
+            name="admin"
+            options={{ header: () => <AdminHeader /> }}
+          />
+        )}
+      </Stack>
+      {session &&
+        !adminPage &&
+        width < breakpoints.desktop &&
+        path !== "/auth" && (
+          <SafeAreaView edges={["bottom"]} style={nav.bottom}>
+            <View style={nav.bottomInner}>
+              {links.map((item) => (
+                <NavigationLink
+                  key={item.href}
+                  item={item}
+                  mobile
+                  unreadCount={item.href === "/notifications" ? count : 0}
+                />
+              ))}
+            </View>
+          </SafeAreaView>
+        )}
     </View>
   );
 }
@@ -609,7 +742,9 @@ export default function Layout() {
     <LanguageProvider>
       <ThemeProvider>
         <SessionProvider>
-          <Navigation />
+          <UnreadNotificationsProvider>
+            <Navigation />
+          </UnreadNotificationsProvider>
         </SessionProvider>
       </ThemeProvider>
     </LanguageProvider>
