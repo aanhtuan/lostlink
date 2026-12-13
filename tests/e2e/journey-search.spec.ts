@@ -44,7 +44,10 @@ test("extract and edit a journey, then open one of the grouped found reports", a
   );
   expect(session.ok()).toBeTruthy();
   const { access_token } = await session.json();
-  const item = `tai nghe ${randomUUID().slice(0, 8)}`;
+  const word = randomUUID()
+    .slice(0, 8)
+    .replace(/\d/g, (digit) => "abcdefghij"[Number(digit)]);
+  const item = `tai nghe ${word}`;
 
   const titles = [`${item} ở quán`, `${item} trong trường`];
   async function seed(area: string, title: string, kind = "FOUND") {
@@ -107,12 +110,18 @@ test("extract and edit a journey, then open one of the grouped found reports", a
   await page
     .getByRole("button", { name: "Tìm đồ nhặt được", exact: true })
     .click();
+  for (const area of ["Duy Tân", "Trường VKU"])
+    await expect(
+      page.getByRole("heading", { name: area, exact: true }),
+    ).toBeVisible();
   for (const title of titles)
-    await expect(page.getByText(title, { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: title, exact: true }),
+    ).toBeVisible();
   await expect(
     page.getByText(`${item} tin báo mất`, { exact: true }),
   ).toHaveCount(0);
-  await page.getByText(titles[1], { exact: true }).click();
+  await page.getByRole("heading", { name: titles[1], exact: true }).click();
   await expect(
     page.getByRole("heading", { name: titles[1], exact: true }),
   ).toBeVisible();
