@@ -8,4 +8,4 @@ Từ Khám phá, chọn **Tìm theo hành trình**. Ví dụ: “Hôm qua sáng 
 
 Backend mặc định tách câu bằng quy tắc tiếng Việt. Muốn dùng LLM, đặt `JOURNEY_LLM_URL` (endpoint OpenAI-compatible `/v1/chat/completions` hỗ trợ JSON), `JOURNEY_LLM_MODEL` và, nếu cần, `JOURNEY_LLM_API_KEY` **chỉ trong môi trường máy chủ**. Chọn nhà cung cấp có chính sách phù hợp hoặc dùng model nội bộ. Khi được bật, backend gửi lời kể sau khi lọc các mẫu liên hệ phổ biến; bộ lọc không nhận ra mọi thông tin riêng. AI chỉ đề xuất cụm từ đã xuất hiện trong lời kể. Khi nhà cung cấp lỗi hoặc không được cấu hình, quy tắc và điền tay vẫn hoạt động.
 
-Cần áp dụng migration `202612130020_journey_search.sql` trên môi trường mục tiêu để dùng bộ lọc.
+Cần áp dụng hai migration `202612130020_journey_search.sql` và `202612130021_journey_authenticated_only.sql` trên môi trường mục tiêu. Bộ lọc chỉ dành cho tài khoản đã đăng nhập.
