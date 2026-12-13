@@ -419,6 +419,7 @@ const db: Record<string, AnyRow[]> = {
       created_at: hoursAgo(1.2),
     },
   ],
+  claim_contact_proposals: [],
   meetings: [
     {
       id: "mtg-airpods-1",
@@ -484,6 +485,19 @@ const realtimeListeners = new Map<string, Set<() => void>>();
 function notifyRealtime(table: string) {
   const subs = realtimeListeners.get(table);
   if (subs) subs.forEach((cb) => cb());
+}
+
+function endMockContactSharing(claimId: string) {
+  for (const proposal of db.claim_contact_proposals) {
+    if (
+      proposal.claim_id === claimId &&
+      ["proposed", "accepted"].includes(proposal.status)
+    ) {
+      proposal.status = "revoked";
+      proposal.value = null;
+    }
+  }
+  notifyRealtime("claim_contact_proposals");
 }
 
 function emitAuth(event: string, session: Session | null) {
@@ -850,6 +864,7 @@ export async function mockRpc<T = unknown>(
       const claim = db.claims.find((c) => c.id === args.p_claim_id);
       if (claim) {
         claim.status = "withdrawn";
+        endMockContactSharing(claim.id);
         notifyRealtime("claims");
       }
       return null as T;
@@ -859,6 +874,7 @@ export async function mockRpc<T = unknown>(
       const claim = db.claims.find((c) => c.id === args.p_claim_id);
       if (claim) {
         claim.status = "disputed";
+        endMockContactSharing(claim.id);
         db.abuse_reports.unshift({
           id: `case-${Math.random().toString(36).slice(2, 8)}`,
           report_id: claim.report_id,
@@ -881,6 +897,86 @@ export async function mockRpc<T = unknown>(
         created_at: new Date().toISOString(),
       });
       notifyRealtime("messages");
+      return null as T;
+    }
+
+    case "list_claim_contacts": {
+      const claim = db.claims.find((c) => c.id === args.p_claim_id);
+      const report = db.reports.find((r) => r.id === claim?.report_id);
+      if (!claim || ![claim.claimant_id, report?.owner_id].includes(userId))
+        return [] as T;
+      return db.claim_contact_proposals
+        .filter((p) => p.claim_id === claim.id)
+        .map((p) => ({
+          ...p,
+          value:
+            claim.status === "approved" && !report?.hidden &&
+            report?.status === "open" &&
+            (p.proposer_id === userId || p.status === "accepted")
+              ? p.value
+              : null,
+        })) as T;
+    }
+
+    case "propose_claim_contact": {
+      const claim = db.claims.find((c) => c.id === args.p_claim_id);
+      const report = db.reports.find((r) => r.id === claim?.report_id);
+      if (
+        claim?.status !== "approved" ||
+        report?.status !== "open" || report.hidden ||
+        ![claim.claimant_id, report.owner_id].includes(userId)
+      )
+        throw new Error("Chỉ có thể đề xuất liên lạc trong cuộc trò chuyện đang mở");
+      const existing = db.claim_contact_proposals.filter(
+        (p) => p.claim_id === claim.id && p.proposer_id === userId,
+      );
+      if (existing.some((p) => p.id === args.p_request_id))
+        return args.p_request_id as T;
+      if (existing.some((p) => ["proposed", "accepted"].includes(p.status)))
+        throw new Error("Hãy thu hồi đề xuất hiện tại trước khi gửi đề xuất mới");
+      db.claim_contact_proposals.push({
+        id: args.p_request_id,
+        claim_id: claim.id,
+        proposer_id: userId,
+        kind: args.p_kind,
+        value:
+          args.p_kind === "phone"
+            ? args.p_value.replace(/[(). -]/g, "")
+            : args.p_value,
+        status: "proposed",
+        created_at: new Date().toISOString(),
+      });
+      notifyRealtime("claim_contact_proposals");
+      return args.p_request_id as T;
+    }
+
+    case "answer_claim_contact": {
+      const proposal = db.claim_contact_proposals.find(
+        (p) => p.id === args.p_proposal_id,
+      );
+      const claim = db.claims.find((c) => c.id === proposal?.claim_id);
+      const report = db.reports.find((r) => r.id === claim?.report_id);
+      if (
+        !proposal || !claim || ![claim.claimant_id, report?.owner_id].includes(userId)
+      )
+        throw new Error("Không có quyền cập nhật đề xuất này");
+      if (
+        args.p_action === "revoke" &&
+        proposal.proposer_id === userId &&
+        ["proposed", "accepted"].includes(proposal.status)
+      ) {
+        proposal.status = "revoked";
+      } else if (
+        claim.status === "approved" && report?.status === "open" && !report.hidden &&
+        proposal.proposer_id !== userId && proposal.status === "proposed" &&
+        ["accept", "decline"].includes(args.p_action)
+      ) {
+        proposal.status = args.p_action === "accept" ? "accepted" : "declined";
+      } else {
+        throw new Error("Bạn không thể thực hiện thao tác này");
+      }
+      if (proposal.status !== "accepted") proposal.value = null;
+      notifyRealtime("claim_contact_proposals");
       return null as T;
     }
 
@@ -912,6 +1008,7 @@ export async function mockRpc<T = unknown>(
       const claim = db.claims.find((c) => c.id === args.p_claim_id);
       if (claim) {
         claim.status = "completed";
+        endMockContactSharing(claim.id);
         const rep = db.reports.find((r) => r.id === claim.report_id);
         if (rep) rep.status = "returned";
         db.notifications.unshift({

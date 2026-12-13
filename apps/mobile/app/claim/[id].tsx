@@ -20,6 +20,11 @@ import {
 } from "../../src/client";
 import { useSession } from "../../src/session";
 import { AccountAccountability } from "../../src/Accountability";
+import {
+  ContactCard,
+  ContactForm,
+  type ContactProposal,
+} from "../../src/ClaimContact";
 import { Handover } from "../../src/Handover";
 import { ClaimNextStep } from "../../src/ClaimNextStep";
 import { Icon, type IconName } from "../../src/icons";
@@ -104,7 +109,7 @@ export default function ClaimScreen() {
   return (
     <Page title="" wide>
       <Gate>
-        <Content id={id} />
+        <Content key={id} id={id} />
       </Gate>
     </Page>
   );
@@ -136,11 +141,33 @@ function Content({ id }: { id: string }) {
   >({});
   const [meetingFormOpen, setMeetingFormOpen] = useState(false);
   const [guidanceReadyFor, setGuidanceReadyFor] = useState("");
+  const [contactFormOpen, setContactFormOpen] = useState(false);
+  const [contacts, setContacts] = useState<ContactProposal[] | null>(null);
+  const [contactError, setContactError] = useState(false);
   const [mapsTouched, setMapsTouched] = useState(false);
   const [caseRefresh, setCaseRefresh] = useState(0);
   const requestId = useRef(Crypto.randomUUID());
   const meetingRequestId = useRef(Crypto.randomUUID());
+  const contactLoadId = useRef(0);
   const a = useAction();
+
+  const loadContacts = useCallback(async () => {
+    const loadId = ++contactLoadId.current;
+    try {
+      const proposals = await rpc<ContactProposal[]>("list_claim_contacts", {
+        p_claim_id: id,
+      });
+      if (loadId === contactLoadId.current) {
+        setContacts(proposals);
+        setContactError(false);
+      }
+    } catch {
+      if (loadId === contactLoadId.current) {
+        setContacts(null);
+        setContactError(true);
+      }
+    }
+  }, [id]);
 
   async function load() {
     const c = unwrap(
@@ -202,6 +229,7 @@ function Content({ id }: { id: string }) {
       ),
     );
     setGuidanceReadyFor(c.id);
+    await loadContacts();
   }
 
   useFocusEffect(
@@ -249,6 +277,16 @@ function Content({ id }: { id: string }) {
           load().catch(() => {});
         },
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "claim_contact_proposals",
+          filter: `claim_id=eq.${id}`,
+        },
+        loadContacts,
+      )
       .subscribe((status) => {
         // Catch updates made between the initial fetch and Realtime becoming ready.
         if (status === "SUBSCRIBED") void load().catch(() => {});
@@ -256,7 +294,7 @@ function Content({ id }: { id: string }) {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [id]);
+  }, [id, loadContacts]);
 
   async function change(name: string, args: Record<string, unknown>) {
     await rpc(name, args);
@@ -299,6 +337,19 @@ function Content({ id }: { id: string }) {
   const nameOf = (userId: string) =>
     participantNames[userId] || tr("Người dùng", "Member");
   const otherName = nameOf(otherId);
+  const contactChatOpen =
+    approved && !report.hidden && report.status === "open";
+  const hasOwnActiveContact = contacts?.some(
+    (p) =>
+      p.proposer_id === session!.user.id &&
+      (p.status === "proposed" || p.status === "accepted"),
+  );
+  const transcript = [
+    ...messages.map((item) => ({ type: "message" as const, item })),
+    ...(contacts ?? []).map((item) => ({ type: "contact" as const, item })),
+  ].sort((left, right) =>
+    left.item.created_at.localeCompare(right.item.created_at),
+  );
   const activeMeeting =
     meeting?.status === "proposed" || meeting?.status === "accepted";
   const categoryIcon: IconName =
@@ -307,6 +358,7 @@ function Content({ id }: { id: string }) {
       : "package";
 
   function openMeetingForm() {
+    setContactFormOpen(false);
     setPlace(meeting?.place || "");
     setMapsUrl(meeting?.maps_url || "");
     setMapsTouched(false);
@@ -756,7 +808,7 @@ function Content({ id }: { id: string }) {
         )}
 
         {/* Messages */}
-        {!approved && !messages.length && (
+        {!approved && !transcript.length && (
           <View style={chatStyles.systemNotice}>
             <Text style={[styles.muted, { textAlign: "center" }]}>
               Chat mở khi yêu cầu được chấp thuận. Lịch sử chỉ hiển thị cho hai
@@ -765,17 +817,34 @@ function Content({ id }: { id: string }) {
           </View>
         )}
 
-        {approved && !messages.length && (
+        {approved && !transcript.length && (
           <View style={chatStyles.systemNotice}>
             <Text style={[styles.muted, { textAlign: "center" }]}>
-              Trao đổi tại đây và bấm nút lịch (+) bên dưới để đề xuất hẹn gặp
-              nhận đồ.
+              {tr(
+                "Trao đổi tại đây, hoặc dùng nút Lịch hẹn và Liên lạc để gửi đề xuất.",
+                "Chat here, or use Schedule and Contact to send a proposal.",
+              )}
             </Text>
           </View>
         )}
 
         <View style={{ gap: 12 }}>
-          {messages.map((m) => {
+          {transcript.map((entry) => {
+            if (entry.type === "contact") {
+              const proposal = entry.item;
+              return (
+                <ContactCard
+                  key={proposal.id}
+                  proposal={proposal}
+                  own={proposal.proposer_id === session!.user.id}
+                  peer={otherName}
+                  chatOpen={contactChatOpen}
+                  onChange={loadContacts}
+                  style={chatStyles.meetingCard}
+                />
+              );
+            }
+            const m = entry.item;
             const isOwn = m.sender_id === session!.user.id;
             return (
               <View
@@ -815,6 +884,85 @@ function Content({ id }: { id: string }) {
           })}
         </View>
 
+        {approved && (
+          <View style={styles.row}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={tr(
+                "Đề xuất lịch nhận đồ",
+                "Propose appointment",
+              )}
+              accessibilityState={{ expanded: meetingFormOpen }}
+              disabled={a.busy}
+              onPress={() => {
+                if (meetingFormOpen) setMeetingFormOpen(false);
+                else openMeetingForm();
+              }}
+              style={({ pressed }) => [
+                chatStyles.composerAction,
+                (pressed || meetingFormOpen) && {
+                  backgroundColor: colors.surfaceHover,
+                },
+              ]}
+            >
+              <Icon name="calendar" size={18} color={colors.ink} />
+              <Text style={styles.label}>{tr("Lịch hẹn", "Schedule")}</Text>
+            </Pressable>
+            {contactChatOpen && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tr(
+                  "Đề xuất chia sẻ liên lạc",
+                  "Offer contact details",
+                )}
+                accessibilityHint={
+                  hasOwnActiveContact
+                    ? tr(
+                        "Thu hồi đề xuất hiện tại để gửi đề xuất mới.",
+                        "Revoke your current offer before sending another.",
+                      )
+                    : undefined
+                }
+                accessibilityState={{
+                  expanded: contactFormOpen && !hasOwnActiveContact,
+                }}
+                disabled={contacts === null || hasOwnActiveContact}
+                onPress={() => {
+                  setMeetingFormOpen(false);
+                  setContactFormOpen((open) => !open);
+                }}
+                style={({ pressed }) => [
+                  chatStyles.composerAction,
+                  (pressed || contactFormOpen) &&
+                    !hasOwnActiveContact && {
+                      backgroundColor: colors.surfaceHover,
+                    },
+                  (contacts === null || hasOwnActiveContact) && { opacity: 0.5 },
+                ]}
+              >
+                <Icon name="contact" size={18} color={colors.ink} />
+                <Text style={styles.label}>{tr("Liên lạc", "Contact")}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+        {contactChatOpen && contactError && (
+          <ErrorText
+            error={tr(
+              "Chưa tải được đề xuất liên lạc. Hãy bấm Làm mới.",
+              "Couldn't load contact proposals. Use Refresh to retry.",
+            )}
+          />
+        )}
+        {contactChatOpen && contactFormOpen && !hasOwnActiveContact && (
+          <ContactForm
+            claimId={id}
+            onClose={() => setContactFormOpen(false)}
+            onChange={loadContacts}
+            style={chatStyles.meetingCard}
+          />
+        )}
+
         {/* Handover Action Block embedded in conversation */}
         <Handover
           key={`${id}:${meeting?.id}:${meeting?.status}:${claim.status}`}
@@ -831,24 +979,6 @@ function Content({ id }: { id: string }) {
       {/* Bottom Pill Composer Bar */}
       {approved && (
         <View style={chatStyles.composerBar}>
-          {!meetingFormOpen && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Đề xuất lịch nhận đồ"
-              disabled={a.busy}
-              onPress={openMeetingForm}
-              style={({ pressed }) => [
-                chatStyles.composerPlus,
-                pressed && { backgroundColor: colors.surfaceHover },
-              ]}
-            >
-              <Icon
-                name={activeMeeting ? "calendar" : "plus"}
-                size={20}
-                color={colors.ink}
-              />
-            </Pressable>
-          )}
           <TextInput
             accessibilityLabel={tr("Tin nhắn", "Message")}
             placeholder={tr(`Nhắn cho ${otherName}…`, `Message ${otherName}…`)}
@@ -1203,9 +1333,13 @@ function useChatStyles(colors: ThemeColors) {
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },
-  composerPlus: {
-    width: 36,
-    height: 36,
+  composerAction: {
+    minHeight: 48,
+    flexDirection: "row",
+    flexShrink: 1,
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
     borderRadius: radius.sm,
     backgroundColor: colors.surface,
     borderWidth: 1,
