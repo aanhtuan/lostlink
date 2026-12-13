@@ -164,8 +164,8 @@ function JourneyForm() {
       title={tr("Tìm theo hành trình", "Search by journey")}
       narrow
       subtitle={tr(
-        "Tìm tin nhặt được ở những nơi bạn có thể đã làm rơi đồ.",
-        "Look for found items at the places you visited.",
+        "Tìm tin nhặt được ở các điểm bạn đã ghé tại Đà Nẵng.",
+        "Look for found items at the places you visited in Da Nang.",
       )}
     >
       <Card>
@@ -227,7 +227,10 @@ function JourneyForm() {
                   current.map((p, i) => (i === index ? value : p)),
                 )
               }
-              placeholder={tr("Ví dụ: Duy Tân", "E.g. Duy Tan")}
+              placeholder={tr(
+                "Ví dụ: Duy Tân hoặc Hòa Cường",
+                "E.g. Duy Tan or Hoa Cuong",
+              )}
             />
           ))}
           {places.length < 3 && (
@@ -297,15 +300,15 @@ function JourneyForm() {
       {groups?.map(({ area, reports }) => (
         <Card key={area}>
           <Text accessibilityRole="header" style={s.label}>
-            {area || tr("Mọi khu vực", "All areas")}
+            {area || tr("Toàn Đà Nẵng", "All of Da Nang")}
           </Text>
           {reports.length ? (
             <ReportList reports={reports} columns={1} />
           ) : (
             <Text style={s.muted}>
               {tr(
-                "Chưa thấy tin phù hợp. Thử sửa tên đồ vật hoặc điểm đã ghé.",
-                "No matches. Try adjusting the item or stop.",
+                "Chưa thấy tin phù hợp tại Đà Nẵng. Thử sửa tên đồ vật hoặc điểm đã ghé.",
+                "No matches in Da Nang. Try adjusting the item or stop.",
               )}
             </Text>
           )}

@@ -87,7 +87,7 @@ function Form() {
     [description, setDescription] = useState(""),
     [category, setCategory] = useState("other"),
     [categoryTouched, setCategoryTouched] = useState(Boolean(edit)),
-    [area, setArea] = useState("TP.HCM"),
+    [area, setArea] = useState("Đà Nẵng"),
     [date, setDate] = useState(new Date().toISOString()),
     [photos, setPhotos] = useState<PickedPhoto[]>([]),
     [existing, setExisting] = useState<Media[]>([]),
@@ -343,6 +343,10 @@ function Form() {
         label={tr(
           "Khu vực (không cần địa chỉ nhà)",
           "Area (no street address needed)",
+        )}
+        hint={tr(
+          "Ví dụ: Duy Tân, Đà Nẵng. Ghi rõ tên thành phố để tin nhặt được xuất hiện trong Tìm theo hành trình.",
+          "Example: Duy Tan, Da Nang. Include the city so found reports can appear in journey search.",
         )}
         maxLength={120}
         value={area}

@@ -72,9 +72,10 @@ test("extract and edit a journey, then open one of the grouped found reports", a
     );
     expect(response.ok()).toBeTruthy();
   }
-  await seed("Quán cà phê Duy Tân", titles[0]);
-  await seed("Trường VKU", titles[1]);
-  await seed("Trường VKU", `${item} tin báo mất`, "LOST");
+  await seed("Quán cà phê Duy Tân, Đà Nẵng", titles[0]);
+  await seed("Trường VKU, Đà Nẵng", titles[1]);
+  await seed("Trường VKU, Đà Nẵng", `${item} tin báo mất`, "LOST");
+  await seed("Duy Tân, Hà Nội", `${item} ngoài Đà Nẵng`);
 
   await page.goto("/auth");
   await page.getByRole("textbox", { name: "Email", exact: true }).fill(email);
@@ -121,9 +122,19 @@ test("extract and edit a journey, then open one of the grouped found reports", a
   await expect(
     page.getByRole("heading", { name: `${item} tin báo mất`, exact: true }),
   ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: `${item} ngoài Đà Nẵng`, exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("heading", { name: titles[1], exact: true }).click();
   await expect(page).toHaveURL(/\/report\/[a-f0-9-]+$/);
   await expect(
     page.getByRole("heading", { name: titles[1], exact: true }),
   ).toBeVisible();
+  await page.goto("/report/new");
+  await expect(
+    page.getByRole("textbox", {
+      name: "Khu vực (không cần địa chỉ nhà)",
+      exact: true,
+    }),
+  ).toHaveValue("Đà Nẵng");
 });

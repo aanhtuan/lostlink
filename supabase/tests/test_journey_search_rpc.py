@@ -29,13 +29,17 @@ def test_journey_filters_without_embeddings(users):
             },
         )
 
-    cafe = save("Quán cà phê Duy Tân", -40)
-    school = save("Trường VKU", -20)
-    save("Duy Tân", -200)
-    save("Duy Tân", -30, "LOST")
-    save("Duy Tân " + token, -25, title="Ví màu xanh")
-    hidden = save("Duy Tân", -10)
-    archived = save("Duy Tân", -5)
+    cafe = save("Quán cà phê Duy Tân, TP. ĐÀ NẴNG", -40)
+    school = save("Trường VKU, Da Nang", -20)
+    save("Duy Tân, Đà Nẵng", -200)
+    save("Duy Tân, Đà Nẵng", -30, "LOST")
+    save("Duy Tân " + token + ", Đà Nẵng", -25, title="Ví màu xanh")
+    hidden = save("Duy Tân, Đà Nẵng", -10)
+    archived = save("Duy Tân, Đà Nẵng", -5)
+    citywide = save("Đà Nẵng", -40)
+    save("Duy Tân, Hà Nội", -30)
+    save("Đường Đà Nẵng, Hải Phòng", -25)
+    save("Duy Tân", -30)
     with psycopg.connect(DB, autocommit=True) as db:
         db.execute("update public.reports set hidden=true where id=%s", (hidden,))
         db.execute(
@@ -56,7 +60,8 @@ def test_journey_filters_without_embeddings(users):
 
     assert rows("duy tân") == {cafe}
     assert rows("Trường") == {school}
-    assert rows(None) == {cafe, school}
+    assert rows(None) == {cafe, school, citywide}
+    assert rows("Hà Nội") == set()
     assert rows("%") == set()
     assert request(
         "/rest/v1/rpc/journey_found_reports", method="POST", body=args
