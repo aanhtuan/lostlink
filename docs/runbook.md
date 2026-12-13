@@ -73,7 +73,7 @@ npx playwright install chromium
 npx playwright test
 ```
 
-Integration chỉ chấp nhận URL local LostLink trên cổng 56321, tạo dữ liệu/tài khoản giả mới; không xóa dữ liệu khác. API cần đang chạy. Các artifact test nằm trong `artifacts/` và bị Git bỏ qua. `supabase db reset` xóa dữ liệu local: chỉ dùng khi chủ động muốn reset **LostLink**, không dùng cho dự án khác.
+Integration chỉ chấp nhận URL local LostLink trên cổng 56321 hoặc Supabase thử riêng trên cổng 57321. Với stack riêng, dùng `LOSTLINK_TEST_ENV` cho cấu hình API/Supabase và `LOSTLINK_TEST_MAIL_URL=http://127.0.0.1:57324` cho kiểm tra email. Chạy browser trước integration để các hồ sơ do test cơ sở dữ liệu tạo không lẫn vào hàng đợi demo. Các artifact test nằm trong `artifacts/` và bị Git bỏ qua. Chỉ reset stack thử đã kiểm tra đúng project ID và cổng.
 
 ## Quản trị Cloud
 
@@ -106,7 +106,7 @@ Migration `202612130015_lost_report_connections.sql` bổ sung kết nối hai c
 
 Người đăng tin vẫn là người duyệt kết nối, nhưng quyền **Xác nhận đã giao đồ** thuộc người giữ đồ: tác giả tin FOUND hoặc người phản hồi tin LOST. Thông báo chưa nhận đồ gửi đúng người nhận; báo cáo và chế tài giữ nguyên quy trình xét duyệt. Một tin mất chỉ tham gia một kết nối đã duyệt, dù nó là tin gốc hay được liên kết từ một tin nhặt.
 
-Kiểm thử thay đổi này trên Supabase tạm riêng (`project_id=lostlink-connection-test`, API 57321, DB 57322), không dùng dữ liệu giữ lại ở 56321. `LOSTLINK_TEST_ENV` trỏ đến tệp cấu hình riêng cho bộ kiểm thử PostgreSQL. Bộ `tests/e2e/connections.spec.ts` chỉ chạy khi `RUN_LOSTLINK_CONNECTION_E2E=1` và `LOSTLINK_TEST_WEB_URL=http://localhost:8082`; nó yêu cầu web dùng Supabase tạm và tệp trạng thái CLI riêng `artifacts/lost-connection-test/status.json` (quyền 0600). Bộ này kiểm tra cả LOST/FOUND: gửi, duyệt, chat hai chiều, lịch hẹn, quyền giao/nhận, báo chưa nhận và bảo mật người ngoài.
+Kiểm thử thay đổi này trên Supabase tạm riêng (`project_id=lostlink-connection-test`, API 57321, DB 57322), không dùng dữ liệu giữ lại ở 56321. `LOSTLINK_TEST_ENV` trỏ đến tệp cấu hình riêng cho bộ kiểm thử PostgreSQL. Ngoài CI, bộ `tests/e2e/connections.spec.ts` chỉ chạy khi `RUN_LOSTLINK_CONNECTION_E2E=1` và `LOSTLINK_TEST_WEB_URL=http://localhost:8082`; nó yêu cầu web dùng Supabase tạm và tệp trạng thái CLI riêng `artifacts/lost-connection-test/status.json` (quyền 0600). GitHub Actions chạy bộ này bằng Supabase local tạm của runner (không dùng dự án Cloud) và giữ ảnh/trace khi rớt. Bộ này kiểm tra cả LOST/FOUND: gửi, duyệt, chat hai chiều, lịch hẹn, quyền giao/nhận, báo chưa nhận và bảo mật người ngoài.
 
 ## Ghim Google Maps trong lịch hẹn (2026-12-13)
 

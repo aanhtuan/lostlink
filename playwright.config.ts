@@ -10,6 +10,7 @@ export default defineConfig({
   ],
   use: {
     baseURL: process.env.LOSTLINK_TEST_WEB_URL || "http://localhost:8081",
+    actionTimeout: 15000,
     headless: true,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",

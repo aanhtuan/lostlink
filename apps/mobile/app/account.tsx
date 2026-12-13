@@ -93,13 +93,13 @@ function AppearanceCard() {
                 <ScalePressable
                   key={opt.key}
                   scaleTo={0.98}
-                  containerStyle={{ flex: 1 }}
+                  containerStyle={{ flex: 1, minWidth: 0 }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={optLabel}
                   onPress={() => setPreference(opt.key)}
                   style={{
-                    minHeight: 38,
+                    minHeight: 44,
                     paddingHorizontal: 10,
                     paddingVertical: 8,
                     borderRadius: radius.sm,
@@ -110,6 +110,7 @@ function AppearanceCard() {
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 6,
+                    flexWrap: "wrap",
                   }}
                 >
                   <Icon
@@ -133,7 +134,9 @@ function AppearanceCard() {
         </View>
 
         <View style={{ gap: 6 }}>
-          <Text style={s.label}>{tr("Ngôn ngữ hiển thị", "Display language")}</Text>
+          <Text style={s.label}>
+            {tr("Ngôn ngữ hiển thị", "Display language")}
+          </Text>
           <View style={{ flexDirection: "row", gap: space.sm }}>
             {langOptions.map((opt) => {
               const active = locale === opt.key;
@@ -141,13 +144,13 @@ function AppearanceCard() {
                 <ScalePressable
                   key={opt.key}
                   scaleTo={0.98}
-                  containerStyle={{ flex: 1 }}
+                  containerStyle={{ flex: 1, minWidth: 0 }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={opt.label}
                   onPress={() => setLocale(opt.key)}
                   style={{
-                    minHeight: 38,
+                    minHeight: 44,
                     paddingHorizontal: 10,
                     paddingVertical: 8,
                     borderRadius: radius.sm,
@@ -158,6 +161,7 @@ function AppearanceCard() {
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 7,
+                    flexWrap: "wrap",
                   }}
                 >
                   <Text
@@ -263,7 +267,7 @@ function Details() {
                 {initial}
               </Text>
             </View>
-            <View style={{ flex: 1, minWidth: 160, gap: 3 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Text accessibilityRole="header" aria-level={2} style={s.h2}>
                 {displayName}
               </Text>
@@ -332,7 +336,10 @@ function Details() {
             </View>
           )}
           {Platform.OS === "web" && account?.isAdmin && (
-            <Link href="/admin" style={[s.text, { color: colors.ink, fontWeight: "600" }]}>
+            <Link
+              href="/admin"
+              style={[s.text, { color: colors.ink, fontWeight: "600" }]}
+            >
               {tr("Quản trị →", "Admin console →")}
             </Link>
           )}

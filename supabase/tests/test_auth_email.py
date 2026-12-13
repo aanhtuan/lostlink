@@ -1,4 +1,5 @@
 import html
+import os
 import re
 import secrets
 import time
@@ -8,10 +9,13 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 from test_workflow import KEY, URL, request
 
+MAIL_URL = os.getenv("LOSTLINK_TEST_MAIL_URL", "http://127.0.0.1:56324")
+assert MAIL_URL in ("http://127.0.0.1:56324", "http://127.0.0.1:57324")
+
 
 def mail_link(email, subject):
     for _ in range(20):
-        messages = httpx.get("http://127.0.0.1:56324/api/v1/messages").json()[
+        messages = httpx.get(MAIL_URL + "/api/v1/messages").json()[
             "messages"
         ]
         for message in messages:
@@ -19,7 +23,7 @@ def mail_link(email, subject):
                 to["Address"] == email for to in message["To"]
             ):
                 detail = httpx.get(
-                    "http://127.0.0.1:56324/api/v1/message/" + message["ID"]
+                    MAIL_URL + "/api/v1/message/" + message["ID"]
                 ).json()
                 links = re.findall(r'href="([^"]+)"', detail["HTML"])
                 link = next(

@@ -22,11 +22,8 @@ import {
   configured,
   supabase,
   type Report,
-  categories,
-  states,
 } from "./client";
 import {
-  colors,
   darkColors,
   font,
   space,
@@ -327,14 +324,17 @@ export function Page({
 export function Card({
   children,
   style,
+  testID,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }) {
   const { width } = useWindowDimensions();
   const s = useStyles();
   return (
     <View
+      testID={testID}
       style={[
         s.card,
         width < breakpoints.tablet && { padding: space.lg },

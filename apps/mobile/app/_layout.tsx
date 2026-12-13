@@ -26,15 +26,30 @@ import { Icon, type IconName } from "../src/icons";
 import { ScalePressable } from "../src/motion";
 
 const links = [
-  { href: "/" as const, vi: "Khám phá", en: "Explore", icon: "search" as IconName },
-  { href: "/claims" as const, vi: "Yêu cầu", en: "Claims", icon: "handshake" as IconName },
+  {
+    href: "/" as const,
+    vi: "Khám phá",
+    en: "Explore",
+    icon: "search" as IconName,
+  },
+  {
+    href: "/claims" as const,
+    vi: "Yêu cầu",
+    en: "Claims",
+    icon: "handshake" as IconName,
+  },
   {
     href: "/notifications" as const,
     vi: "Thông báo",
     en: "Alerts",
     icon: "bell" as IconName,
   },
-  { href: "/account" as const, vi: "Tài khoản", en: "Account", icon: "user" as IconName },
+  {
+    href: "/account" as const,
+    vi: "Tài khoản",
+    en: "Account",
+    icon: "user" as IconName,
+  },
 ];
 
 function WebThemePolish() {
@@ -338,7 +353,9 @@ function NavigationLink({
         style={StyleSheet.flatten([
           mobile ? nav.mobileLink : nav.desktopTab,
           !mobile && selected && nav.desktopTabActive,
-          !mobile && !selected && hovered && { borderBottomColor: colors.inputLine },
+          !mobile &&
+            !selected &&
+            hovered && { borderBottomColor: colors.inputLine },
           mobile && selected && { backgroundColor: colors.surface },
           pressed && { opacity: 0.72 },
         ])}
@@ -401,11 +418,13 @@ function Header() {
           { paddingHorizontal: compact ? space.lg : space.xxl },
         ]}
       >
-        <View
-          style={{ flexDirection: "row", alignItems: "center", gap: 24 }}
-        >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 24 }}>
           <View
-            style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: space.sm,
+            }}
           >
             {compact && path !== "/" && (
               <Pressable
@@ -425,7 +444,10 @@ function Header() {
             <Link href="/" asChild>
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel={tr("LostLink · Trang chủ", "LostLink · Home")}
+                accessibilityLabel={tr(
+                  "LostLink · Trang chủ",
+                  "LostLink · Home",
+                )}
                 onHoverIn={() => setBrandHovered(true)}
                 onHoverOut={() => setBrandHovered(false)}
                 style={nav.brand}
@@ -438,7 +460,7 @@ function Header() {
                 >
                   <Text style={nav.brandMonogram}>L</Text>
                 </View>
-                <Text style={nav.brandText}>LostLink</Text>
+                {width >= 350 && <Text style={nav.brandText}>LostLink</Text>}
               </Pressable>
             </Link>
           </View>
@@ -473,13 +495,18 @@ function Header() {
                   onPressOut={() => setAddPressed(false)}
                   style={StyleSheet.flatten([
                     nav.add,
+                    veryNarrow && { width: 36, paddingHorizontal: 0 },
                     (addHovered || addPressed) && {
                       backgroundColor: colors.greenHover,
                     },
                   ])}
                 >
                   <Icon name="plus" size={13} color={colors.onPrimary} />
-                  <Text style={nav.addText}>{tr("Đăng tin", "New Post")}</Text>
+                  {!veryNarrow && (
+                    <Text style={nav.addText}>
+                      {tr("Đăng tin", "New Post")}
+                    </Text>
+                  )}
                 </ScalePressable>
               )}
 
@@ -567,7 +594,11 @@ function Header() {
                   ])}
                 >
                   <Text style={nav.addText}>{tr("Đăng nhập", "Sign in")}</Text>
-                  <Icon name="arrowUpRight" size={13} color={colors.onPrimary} />
+                  <Icon
+                    name="arrowUpRight"
+                    size={13}
+                    color={colors.onPrimary}
+                  />
                 </Pressable>
               </Link>
             </>

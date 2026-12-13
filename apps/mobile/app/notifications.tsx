@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { supabase, unwrap, rpc } from "../src/client";
-import { radius, space, useTheme } from "../src/theme";
+import { space, useTheme } from "../src/theme";
 import { Icon } from "../src/icons";
 import { FadeInView, PulseDot } from "../src/motion";
 import {
@@ -125,6 +125,7 @@ function List() {
             duration={260}
           >
             <Card
+              testID={`notification-${n.id}`}
               style={[
                 { padding: space.lg, gap: space.md },
                 !n.is_read && {
@@ -144,9 +145,7 @@ function List() {
               >
                 <View style={{ flex: 1, minWidth: 220, gap: 6 }}>
                   <View style={[s.row, { gap: 8 }]}>
-                    {!n.is_read && (
-                      <PulseDot color={colors.emerald} size={7} />
-                    )}
+                    {!n.is_read && <PulseDot color={colors.emerald} size={7} />}
                     <Text
                       accessibilityRole="header"
                       aria-level={2}

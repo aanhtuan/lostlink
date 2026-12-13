@@ -31,11 +31,20 @@ for (const kind of ["LOST", "FOUND"] as const) {
     request,
     baseURL,
   }) => {
-    expect(baseURL).toBe("http://localhost:8082");
-    const cfg = JSON.parse(
-      fs.readFileSync("artifacts/lost-connection-test/status.json", "utf8"),
+    const runner = process.env.GITHUB_ACTIONS === "true";
+    expect(baseURL).toBe(
+      runner ? "http://localhost:8081" : "http://localhost:8082",
     );
-    expect(cfg.API_URL).toBe("http://127.0.0.1:57321");
+    const cfg = JSON.parse(
+      fs.readFileSync(
+        process.env.LOSTLINK_CONNECTION_STATUS ||
+          "artifacts/lost-connection-test/status.json",
+        "utf8",
+      ),
+    );
+    expect(cfg.API_URL).toBe(
+      runner ? "http://127.0.0.1:56321" : "http://127.0.0.1:57321",
+    );
     async function createAccount(name: string): Promise<Account> {
       const account = {
         name,

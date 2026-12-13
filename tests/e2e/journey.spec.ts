@@ -1,6 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
-const users = JSON.parse(fs.readFileSync("artifacts/local-demo.json", "utf8"));
+const users = JSON.parse(
+  fs.readFileSync(
+    process.env.LOSTLINK_TEST_ACCOUNTS || "artifacts/local-demo.json",
+    "utf8",
+  ),
+);
 async function login(page: Page, role: string) {
   await page.goto("/auth");
   await page
@@ -100,14 +105,18 @@ test("two users complete private claim, chat, meeting and holder-confirmed retur
       exact: true,
     }),
   ).toBeVisible();
-  await expect(p.getByText("An", { exact: true })).toBeVisible();
+  await expect(
+    p.getByRole("heading", { name: "An", exact: true }),
+  ).toBeVisible();
   await expect(q.getByText("An (bạn)", { exact: true })).toBeVisible();
   await expect(p.getByText("Bên còn lại", { exact: false })).toHaveCount(0);
   const reply = "Chào An, mình là Minh. Mình sẽ giữ ví giúp bạn nhé.";
   await p.getByRole("textbox", { name: "Tin nhắn", exact: true }).fill(reply);
   await p.getByRole("button", { name: "Gửi tin nhắn", exact: true }).click();
   await expect(q.getByText(reply, { exact: true })).toBeVisible();
-  await expect(q.getByText("Minh", { exact: true })).toBeVisible();
+  await expect(
+    q.getByRole("heading", { name: "Minh", exact: true }),
+  ).toBeVisible();
   await expect(p.getByText("Minh (bạn)", { exact: true })).toBeVisible();
   await expect(
     p.getByRole("button", { name: "Xác nhận đã giao đồ", exact: true }),
@@ -158,15 +167,12 @@ test("two users complete private claim, chat, meeting and holder-confirmed retur
     .getByRole("button", { name: "Gửi đề xuất lịch hẹn", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const chat = p
-    .getByRole("heading", { name: "Trò chuyện", exact: true })
-    .locator("..");
-  await expect(chat.getByTestId("meeting-card")).toBeVisible();
+  await expect(p.getByTestId("meeting-card")).toBeVisible();
   await expect(
     p.getByRole("button", { name: "Đồng ý lịch hẹn", exact: true }),
   ).toHaveCount(0);
   await expect(
-    q.getByTestId("meeting-card").getByText("Minh đề xuất", { exact: true }),
+    q.getByTestId("meeting-card").getByText(/Minh đề xuất/),
   ).toBeVisible();
   // The other participant can propose a replacement from that same chat card.
   await q
@@ -185,19 +191,19 @@ test("two users complete private claim, chat, meeting and holder-confirmed retur
     .getByRole("button", { name: "Gửi đề xuất lịch hẹn", exact: true })
     .click();
   await expect(
-    p
-      .getByTestId("meeting-card")
-      .getByText("Quầy lễ tân thư viện", { exact: true }),
+    p.getByTestId("meeting-card").getByText(/Quầy lễ tân thư viện/),
   ).toBeVisible();
   await expect(
-    p.getByTestId("meeting-card").getByText("An đề xuất", { exact: true }),
+    p.getByTestId("meeting-card").getByText(/An đề xuất/),
   ).toBeVisible();
   await expect(
     q.getByRole("button", { name: "Đồng ý lịch hẹn", exact: true }),
   ).toHaveCount(0);
   await p.getByRole("button", { name: "Đồng ý lịch hẹn", exact: true }).click();
   await expect(
-    q.getByTestId("meeting-card").getByText("Đã đồng ý", { exact: true }),
+    q
+      .getByTestId("meeting-card")
+      .getByRole("heading", { name: "Lịch hẹn đã xác nhận", exact: true }),
   ).toBeVisible();
   for (const viewport of [
     { width: 375, height: 812 },
@@ -220,7 +226,7 @@ test("two users complete private claim, chat, meeting and holder-confirmed retur
   await q.setViewportSize({ width: 1280, height: 720 });
   await q.getByRole("button", { name: "Hủy lịch hẹn", exact: true }).click();
   await expect(
-    p.getByTestId("meeting-card").getByText("Đã hủy", { exact: true }),
+    p.getByTestId("meeting-card").getByRole("heading", { name: /Đã hủy/ }),
   ).toBeVisible();
   await expect(
     p.getByRole("button", { name: "Xác nhận đã giao đồ", exact: true }),
@@ -232,7 +238,7 @@ test("two users complete private claim, chat, meeting and holder-confirmed retur
     .getByRole("button", { name: "Gửi đề xuất lịch hẹn", exact: true })
     .click();
   await expect(
-    q.getByTestId("meeting-card").getByText("Chờ đồng ý", { exact: true }),
+    q.getByTestId("meeting-card").getByRole("heading", { name: /Chờ đồng ý/ }),
   ).toBeVisible();
   await q.getByRole("button", { name: "Đồng ý lịch hẹn", exact: true }).click();
   await p
@@ -274,9 +280,7 @@ test("refresh restores session, filters work and mobile viewport stays usable", 
     .getByRole("textbox", { name: "Bạn đang tìm gì?", exact: true })
     .fill("Ví");
   await page.getByRole("button", { name: "Tìm từ khóa", exact: true }).click();
-  await expect(
-    page.getByText("Kết quả từ khóa và bộ lọc", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(/Kết quả từ khóa và bộ lọc/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     page.getByRole("button", { name: "Đăng tin", exact: true }),
@@ -369,7 +373,5 @@ test("AI outage leaves keyword discovery usable", async ({ page }) => {
   await page.getByRole("button", { name: "Tìm bằng AI", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("AI tạm ngừng");
   await page.getByRole("button", { name: "Tìm từ khóa", exact: true }).click();
-  await expect(
-    page.getByText("Kết quả từ khóa và bộ lọc", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(/Kết quả từ khóa và bộ lọc/)).toBeVisible();
 });

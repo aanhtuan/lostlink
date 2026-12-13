@@ -181,7 +181,14 @@ test("admin can review a reported post, audit the decision and restore visibilit
     await login(admin, demo.admin);
     await admin.goto("/admin");
     await admin
-      .getByRole("button", { name: "Tin bị báo cáo", exact: true })
+      .getByRole("button", { name: new RegExp(`^Mở hồ sơ: ${title},`) })
+      .click();
+    await expect(admin.getByText(reason, { exact: true })).toBeVisible();
+    await admin
+      .getByRole("button", { name: "Về tổng quan", exact: true })
+      .click();
+    await admin
+      .getByRole("button", { name: "Xem tin bị báo cáo", exact: true })
       .click();
     const complaint = admin.getByText(reason, { exact: true }).locator("..");
     await complaint
@@ -333,6 +340,9 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
       .getByRole("button", { name: "Gửi / cập nhật giải trình", exact: true })
       .click();
     await admin.goto("/admin");
+    await admin
+      .getByRole("button", { name: "Xem tranh chấp bàn giao", exact: true })
+      .click();
     const adminCase = admin.getByTestId(`case-${caseId}`);
     await adminCase
       .getByRole("button", { name: "Mở hồ sơ và giải trình", exact: true })
@@ -543,9 +553,11 @@ test("delivery retry, recipient notification and nonreceipt report without a cod
     ).toBeVisible();
     // The recipient does not confirm anything; completion and notification already exist.
     await recipient.goto("/notifications");
-    const notice = recipient
-      .getByRole("heading", { name: /Người giao đã xác nhận giao đồ/ })
-      .locator("..");
+    const notice = recipient.getByTestId(/^notification-/).filter({
+      has: recipient.getByRole("heading", {
+        name: /Người giao đã xác nhận giao đồ/,
+      }),
+    });
     await expect(notice).toContainText("Nếu chưa nhận được đồ");
     await notice
       .getByRole("button", { name: "Xem cập nhật", exact: true })
@@ -595,7 +607,7 @@ test("delivery retry, recipient notification and nonreceipt report without a cod
         )
         .toBe(false);
       await recipient
-        .getByRole("heading", { name: "Bàn giao đồ", exact: true })
+        .getByRole("heading", { name: "Giao trả đã hoàn tất", exact: true })
         .evaluate((element) => element.scrollIntoView({ block: "center" }));
       await recipient.screenshot({
         path: `artifacts/holder-delivery-${viewport.width}.png`,

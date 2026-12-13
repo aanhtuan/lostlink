@@ -97,3 +97,13 @@ Kiểm tra dữ liệu xác nhận: báo cáo đơn thuần không tự phạt/m
 - Bằng chứng local: `artifacts/system-roundtrip-evidence.json`, `artifacts/system-roundtrip-completed.png` và các log `system-roundtrip-*` (Git bỏ qua). Chi tiết tại [007 evidence](../specs/007-handover-accountability/evidence.md).
 
 Nhánh T005 `chore/007-system-roundtrip`, dựa trên T004 `e5e206a`. `main` vẫn `82c4616`; chưa push/merge/deploy. Chưa kiểm thử native/thiết bị thật hoặc Cloud. Không chạy lại bộ DB/backend riêng trong task chỉ bổ sung kiểm thử này; kết quả 32/12 ở trên là của T004.
+
+## Kiểm tra bản bàn giao local — 2026-12-13
+
+Nhánh `fix/release-checks` gồm ba thay đổi quản trị: xét duyệt, danh sách tài khoản theo vai trò và tổng quan vận hành. Xác nhận tài khoản thường vẫn đăng cả hai loại tin, không vào được khu vực quản trị; trang Tài khoản co vừa ở 320, 375 và 844 px. Người giao xác nhận hoàn tất một lần sau khi lịch đã được đồng ý. Người nhận có thể báo chưa nhận từ thông báo; luồng không yêu cầu mã.
+
+Kiểm thử bằng dữ liệu tổng hợp trên Supabase dùng riêng (API 57321, DB 57322, email 57324; Web 8082), không ghi vào stack dữ liệu giữ lại. CI dùng Supabase tạm của runner, chạy cả hai chiều kết nối và giữ ảnh/trace lỗi trong ba ngày. Lượt chạy GitHub cũ xác nhận lỗi ở bước Playwright, nhưng không đọc được log chi tiết của lượt đó. Khi chạy lại local, đã sửa các phép tìm phần tử không còn khớp với giao diện lịch hẹn, thông báo, tài khoản và hàng đợi quản trị.
+
+TypeScript, Web export, Ruff và 13 test backend đã qua. Lint ứng dụng không còn lỗi, còn 9 cảnh báo dependency của hook.
+
+Playwright: **14/14 PASS** sau khi dựng lại stack thử. Bao gồm hai chiều kết nối, lịch có ghim và lịch chỉ có địa chỉ, người ngoài bị chặn, báo chưa nhận, hai bên giải trình, admin đình chỉ có căn cứ, khiếu nại, thu hồi và giao lại trên cùng yêu cầu. Kết nối Google Maps được kiểm tra bằng URL đích trong trình duyệt; bài test không phụ thuộc dịch vụ của Google.

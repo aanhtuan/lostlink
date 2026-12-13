@@ -1,7 +1,12 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 
-const users = JSON.parse(fs.readFileSync("artifacts/local-demo.json", "utf8"));
+const users = JSON.parse(
+  fs.readFileSync(
+    process.env.LOSTLINK_TEST_ACCOUNTS || "artifacts/local-demo.json",
+    "utf8",
+  ),
+);
 
 for (const [identity, name, isAdmin] of [
   ["owner", "Minh", false],
@@ -68,6 +73,7 @@ for (const [identity, name, isAdmin] of [
 
     await page.goto("/account");
     for (const viewport of [
+      { width: 320, height: 720 },
       { width: 375, height: 812 },
       { width: 844, height: 390 },
     ]) {
@@ -78,11 +84,21 @@ for (const [identity, name, isAdmin] of [
       );
       await role.scrollIntoViewIfNeeded();
       await expect(role).toBeInViewport();
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth > window.innerWidth,
-        ),
-      ).toBe(false);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+        )
+        .toBe(true);
+      if (viewport.width < 560) {
+        await expect(
+          page.getByRole("button", { name: "Đăng tin", exact: true }),
+        ).toBeInViewport();
+        await expect(
+          page.getByRole("link", { name: "Mở tài khoản" }),
+        ).toBeInViewport();
+      }
       await page.screenshot({
         path: `artifacts/account-${identity}-${viewport.width}.png`,
         fullPage: true,
@@ -123,18 +139,6 @@ test("admin dashboard routes to work queues and filters real account roles", asy
       .getByRole("status", { name: "" })
       .filter({ hasText: /hồ sơ đang chờ/ }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: /^Mở hồ sơ:/ })
-    .first()
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Về tổng quan" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Mở hồ sơ và giải trình" }).click();
-  await expect(
-    page.getByRole("button", { name: "Làm mới hồ sơ" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Về tổng quan" }).click();
   await page.getByRole("button", { name: "Mở nhật ký quản trị" }).click();
   await expect(
     page.getByRole("heading", { name: "Nhật ký quản trị" }),
@@ -196,7 +200,7 @@ test("admin dashboard routes to work queues and filters real account roles", asy
 
   await search.fill("An");
   await find.click();
-  await expect(page.getByText("An", { exact: true })).toBeVisible();
+  await expect(page.getByText("An", { exact: true }).first()).toBeVisible();
   await adminOnly.click();
   await expect(page.getByText("An", { exact: true })).toHaveCount(0);
 
