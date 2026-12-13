@@ -131,8 +131,7 @@ function JourneyForm() {
     setStage("review");
   }
 
-  async function search() {
-    setGroups(null);
+  async function search(broadenArea = false) {
     const query = item.trim();
     const date = day.trim();
     const start = from.trim();
@@ -187,7 +186,7 @@ function JourneyForm() {
         upper = base.toISOString();
       }
     }
-    const distinct = distinctStops(places);
+    const distinct = broadenArea ? [] : distinctStops(places);
     const results = await Promise.all(
       (distinct.length ? distinct : [""]).map(async (area) => ({
         area,
@@ -540,12 +539,27 @@ function JourneyForm() {
                   )}
                 </View>
               ))}
+              <ErrorText error={lookup.error} />
               <View style={s.row}>
+                {matchCount === 0 &&
+                  groups?.some(({ area }) => Boolean(area)) && (
+                    <Button
+                      title={tr(
+                        "Tìm trong toàn Đà Nẵng",
+                        "Search all of Da Nang",
+                      )}
+                      icon="pin"
+                      minHeight={48}
+                      loading={lookup.busy}
+                      onPress={() => lookup.run(() => search(true))}
+                    />
+                  )}
                 <Button
                   secondary
                   title={tr("Sửa thông tin tìm kiếm", "Edit search details")}
                   icon="arrowLeft"
                   minHeight={48}
+                  disabled={lookup.busy}
                   onPress={() => setStage("review")}
                 />
               </View>

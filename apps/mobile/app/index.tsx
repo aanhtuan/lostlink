@@ -47,6 +47,18 @@ import {
 
 const PAGE_SIZE = 12;
 
+type SearchFilters = {
+  text: string;
+  kind: string;
+  category: string;
+  area: string;
+};
+type SearchAttempt = SearchFilters & {
+  mode: "keyword" | "ai";
+  photo: PickedPhoto | null;
+  related?: boolean;
+};
+
 const categoryItems: {
   key: string;
   vi: string;
@@ -364,23 +376,19 @@ function Discovery() {
     [mine, setMine] = useState(false),
     [photo, setPhoto] = useState<PickedPhoto | null>(null),
     [notice, setNotice] = useState("");
+  const [attempt, setAttempt] = useState<SearchAttempt | null>(null);
   const a = useAction();
 
-  async function load(overrides?: {
-    clear?: boolean;
-    kind?: string;
-    category?: string;
-    area?: string;
-    text?: string;
-    page?: number;
-    mine?: boolean;
-  }) {
-    const clear = overrides?.clear ?? false;
+  async function load(
+    overrides?: Partial<SearchFilters> & {
+      page?: number;
+      related?: boolean;
+    },
+  ) {
     const nextKind = overrides?.kind ?? kind;
     const nextCategory = overrides?.category ?? category;
     const nextArea = overrides?.area ?? area;
     const nextText = overrides?.text ?? text;
-    const nextMine = overrides?.mine ?? mine;
     const nextPage = overrides?.page ?? 1;
     const from = (nextPage - 1) * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
@@ -393,12 +401,12 @@ function Discovery() {
       )
       .order("created_at", { ascending: false })
       .range(from, to);
-    if (nextMine) q = q.eq("owner_id", session!.user.id);
+    if (mine) q = q.eq("owner_id", session!.user.id);
     else q = q.eq("status", "open").eq("hidden", false);
-    if (!clear && nextKind) q = q.eq("kind", nextKind);
-    if (!clear && nextCategory) q = q.eq("category", nextCategory);
-    if (!clear && nextArea.trim()) q = q.ilike("area", `%${nextArea.trim()}%`);
-    if (!clear && nextText.trim())
+    if (nextKind) q = q.eq("kind", nextKind);
+    if (nextCategory) q = q.eq("category", nextCategory);
+    if (nextArea.trim()) q = q.ilike("area", `%${nextArea.trim()}%`);
+    if (nextText.trim())
       q = q.textSearch("search_document", nextText.trim(), {
         type: "websearch",
         config: "simple",
@@ -407,7 +415,20 @@ function Discovery() {
     setRows(unwrap(res) as Report[]);
     setTotalCount(typeof res.count === "number" ? res.count : null);
     setPage(nextPage);
-    setNotice("Kết quả từ khóa và bộ lọc");
+    setAttempt({
+      mode: "keyword",
+      photo: null,
+      text: nextText,
+      kind: nextKind,
+      category: nextCategory,
+      area: nextArea,
+      related: overrides?.related,
+    });
+    setNotice(
+      overrides?.related
+        ? tr("Tin cùng danh mục", "Reports in the same category")
+        : "Kết quả từ khóa và bộ lọc",
+    );
   }
 
   useFocusEffect(
@@ -416,21 +437,66 @@ function Discovery() {
     }, [session?.user.id, mine]),
   );
 
-  async function semantic() {
+  async function semantic(
+    overrides?: Partial<SearchFilters & { photo: PickedPhoto | null }>,
+  ) {
+    const query = { text, kind, category, area, photo, ...overrides };
     const f = new FormData();
-    f.append("text", text);
+    f.append("text", query.text);
     f.append("limit", String(PAGE_SIZE));
-    if (kind) f.append("kind", kind);
-    if (category) f.append("category", category);
-    if (area) f.append("area", area);
-    if (photo) await appendPhoto(f, "photo", photo);
+    if (query.kind) f.append("kind", query.kind);
+    if (query.category) f.append("category", query.category);
+    if (query.area.trim()) f.append("area", query.area.trim());
+    if (query.photo) await appendPhoto(f, "photo", query.photo);
     const data = await (
       await api("/search", { method: "POST", body: f })
     ).json();
     setRows(data.results);
     setPage(1);
     setTotalCount(data.results.length);
+    setAttempt({ ...query, mode: "ai" });
     setNotice(data.notice);
+  }
+
+  const hasSearch = Boolean(
+    attempt &&
+    (attempt.text.trim() ||
+      attempt.area.trim() ||
+      attempt.kind ||
+      attempt.category ||
+      attempt.photo),
+  );
+  const relatedMode =
+    !attempt || mine
+      ? null
+      : attempt.category && (attempt.text.trim() || attempt.photo)
+        ? "category"
+        : attempt.mode === "keyword" && attempt.text.trim()
+          ? "ai"
+          : attempt.photo && attempt.text.trim()
+            ? "photo"
+            : null;
+
+  async function recoverSearch(action: "area" | "related") {
+    if (!attempt) return;
+    const next = { ...attempt };
+    if (action === "area") {
+      next.area = "";
+      if (next.mode === "ai") await semantic(next);
+      else await load(next);
+    } else if (relatedMode === "category") {
+      next.text = "";
+      next.photo = null;
+      await load({ ...next, related: true });
+    } else if (relatedMode) {
+      if (relatedMode === "photo") next.text = "";
+      await semantic(next);
+    } else return;
+    setText(next.text);
+    setKind(next.kind);
+    setCategory(next.category);
+    setArea(next.area);
+    setPhoto(next.photo);
   }
 
   async function resetFilters() {
@@ -440,7 +506,6 @@ function Discovery() {
     setArea("");
     setPhoto(null);
     await load({
-      clear: true,
       kind: "",
       category: "",
       area: "",
@@ -453,12 +518,12 @@ function Discovery() {
     if (Platform.OS === "web" && typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-    void a.run(() => load({ page: nextPage }));
+    void a.run(() => load({ ...attempt, page: nextPage }));
   }
 
   const totalPages =
     totalCount && totalCount > 0 ? Math.ceil(totalCount / PAGE_SIZE) : 1;
-  const aiDisabled = a.busy || (!text.trim() && !photo);
+  const aiDisabled = a.busy || mine || (!text.trim() && !photo);
   const hasActiveFilter = Boolean(
     text.trim() || kind || category || area.trim() || photo,
   );
@@ -498,13 +563,17 @@ function Discovery() {
             dot
             pulse
           />
-          <Text style={[ui.heroSerif, compact && { fontSize: 28, lineHeight: 34 }]}>
+          <Text
+            style={[ui.heroSerif, compact && { fontSize: 28, lineHeight: 34 }]}
+          >
             {tr(
               "Kết nối lại những món đồ quan trọng.",
               "Reconnect items with their rightful owners.",
             )}
           </Text>
-          <Text style={[s.muted, { fontSize: 14, lineHeight: 22, maxWidth: 560 }]}>
+          <Text
+            style={[s.muted, { fontSize: 14, lineHeight: 22, maxWidth: 560 }]}
+          >
             {tr(
               "Tra cứu tin mất và nhặt theo mô tả, khu vực hoặc đối chiếu đặc điểm hình ảnh bằng AI. Bằng chứng sở hữu luôn được bảo mật riêng tư giữa hai bên.",
               "Search lost and found reports by description, area, or AI visual matching. Ownership proof remains strictly private between participants.",
@@ -545,7 +614,9 @@ function Discovery() {
               onPress={() => setMine(!mine)}
               style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: colors.ink }}>
+              <Text
+                style={{ fontSize: 12, fontWeight: "600", color: colors.ink }}
+              >
                 {mine
                   ? tr("Tất cả tin", "All reports")
                   : tr("Tin của tôi", "My reports")}
@@ -592,17 +663,17 @@ function Discovery() {
       {/* Utilitarian Search Bar + Filter Tabs & Topic Tags */}
       <FadeInView delay={70} duration={420} distance={10} style={{ gap: 14 }}>
         <View
-          style={[
-            ui.searchBar,
-            searchFocused && { borderColor: colors.focus },
-          ]}
+          style={[ui.searchBar, searchFocused && { borderColor: colors.focus }]}
         >
           <Icon name="search" size={15} color={colors.muted} />
           <TextInput
             ref={(el) => {
               searchRef.current = el;
             }}
-            accessibilityLabel={tr("Bạn đang tìm gì?", "What are you looking for?")}
+            accessibilityLabel={tr(
+              "Bạn đang tìm gì?",
+              "What are you looking for?",
+            )}
             placeholder={tr(
               "Tìm đồ thất lạc hoặc mô tả đặc điểm…",
               "Search lost items or describe details…",
@@ -615,7 +686,9 @@ function Discovery() {
             onBlur={() => setSearchFocused(false)}
             returnKeyType="search"
             onSubmitEditing={() => {
-              void a.run(() => (photo ? semantic() : load({ page: 1 })));
+              void a.run(() =>
+                photo && !mine ? semantic() : load({ page: 1 }),
+              );
             }}
             style={ui.searchInput}
           />
@@ -628,7 +701,7 @@ function Discovery() {
               <Icon name="pin" size={14} color={colors.muted} />
               <TextInput
                 accessibilityLabel={tr("Khu vực", "Area")}
-                placeholder={tr("TP.HCM", "HCMC / District")}
+                placeholder={tr("Tên đường hoặc phường", "Street or ward")}
                 placeholderTextColor={colors.placeholder}
                 selectionColor={colors.ink}
                 value={area}
@@ -637,7 +710,9 @@ function Discovery() {
                 onBlur={() => setSearchFocused(false)}
                 returnKeyType="search"
                 onSubmitEditing={() => {
-                  void a.run(() => (photo ? semantic() : load({ page: 1 })));
+                  void a.run(() =>
+                    photo && !mine ? semantic() : load({ page: 1 }),
+                  );
                 }}
                 style={ui.areaInput}
               />
@@ -696,7 +771,9 @@ function Discovery() {
           >
             <Icon name="sparkles" size={13} color={colors.ink} />
             {!compact && (
-              <Text style={ui.aiButtonText}>{tr("Tìm bằng AI", "AI Search")}</Text>
+              <Text style={ui.aiButtonText}>
+                {tr("Tìm bằng AI", "AI Search")}
+              </Text>
             )}
           </ScalePressable>
 
@@ -706,7 +783,7 @@ function Discovery() {
             accessibilityLabel={tr("Tìm từ khóa", "Search keywords")}
             disabled={a.busy}
             onPress={() =>
-              a.run(() => (photo ? semantic() : load({ page: 1 })))
+              a.run(() => (photo && !mine ? semantic() : load({ page: 1 })))
             }
             onHoverIn={() => setHoveredSearchBtn("go")}
             onHoverOut={() => setHoveredSearchBtn(null)}
@@ -735,7 +812,10 @@ function Discovery() {
           <FadeInView duration={240} distance={6} style={ui.photoBar}>
             <Image
               source={{ uri: photo.uri }}
-              accessibilityLabel={tr("Ảnh dùng để tìm kiếm", "Photo used for search")}
+              accessibilityLabel={tr(
+                "Ảnh dùng để tìm kiếm",
+                "Photo used for search",
+              )}
               style={{
                 width: 48,
                 height: 48,
@@ -775,14 +855,16 @@ function Discovery() {
               gap: space.sm,
             }}
           >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+            >
               {kindItems.map((item) => {
                 const active = kind === item.key;
                 const hovered = hoveredKind === (item.key || "all");
                 const itemLabel = tr(item.vi, item.en);
                 const count =
                   item.key === ""
-                    ? totalCount ?? rows.length
+                    ? (totalCount ?? rows.length)
                     : item.key === "FOUND"
                       ? foundCount
                       : lostCount;
@@ -865,18 +947,26 @@ function Discovery() {
                   style={ui.clearBtn}
                 >
                   <Icon name="close" size={11} color={colors.ink} />
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: colors.ink }}>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "600",
+                      color: colors.ink,
+                    }}
+                  >
                     {tr("Xóa lọc", "Clear")}
                   </Text>
                 </Pressable>
               )}
-              <Text style={[s.muted, { fontSize: 12 }]}>
+              <Text style={[s.muted, { fontSize: 12, minWidth: 0, flexShrink: 1 }]}>
                 {a.busy
                   ? tr("Đang tìm…", "Searching…")
                   : `${rows.length}${totalCount && totalCount > rows.length ? ` / ${totalCount}` : ""} ${tr("tin hiển thị", "reports shown")}`}
                 {mine
                   ? tr(" · Tin của tôi", " · My reports")
-                  : tr(" · TP.HCM", " · HCMC")}
+                  : attempt?.area.trim()
+                    ? ` · ${attempt.area.trim()}`
+                    : ""}
                 {notice ? ` · ${noticeLabel(notice)}` : ""}
               </Text>
             </View>
@@ -946,12 +1036,12 @@ function Discovery() {
             <FadeInView duration={220} distance={4}>
               <Field
                 label={tr("Khu vực", "Area")}
-                placeholder={tr("TP.HCM hoặc tên phường", "HCMC or ward name")}
+                placeholder={tr("Tên đường hoặc phường", "Street or ward")}
                 value={area}
                 onChangeText={setArea}
                 returnKeyType="search"
                 onSubmitEditing={() => {
-                  void a.run(() => load());
+                  void a.run(() => (photo && !mine ? semantic() : load()));
                 }}
               />
             </FadeInView>
@@ -1007,29 +1097,85 @@ function Discovery() {
                 </View>
               ))}
             </View>
-          ) : !rows.length ? (
+          ) : !rows.length && attempt && !a.error ? (
             <Card>
               <EmptyState
                 title={
-                  mine
-                    ? tr("Bạn chưa có tin phù hợp", "No matching posts found")
-                    : tr("Chưa tìm thấy tin phù hợp", "No matching reports found")
+                  hasSearch
+                    ? tr(
+                        "Chưa tìm thấy tin phù hợp",
+                        "No matching reports found",
+                      )
+                    : mine
+                      ? tr("Bạn chưa đăng tin nào", "You haven’t posted yet")
+                      : tr("Chưa có tin đang mở", "No open reports yet")
                 }
-                description={tr(
-                  "Thử một mô tả khác, bớt bộ lọc hoặc đăng tin để mọi người cùng giúp tìm.",
-                  "Try another description, clear some filters, or post a report so the community can help.",
-                )}
+                description={
+                  hasSearch
+                    ? tr(
+                        "Thử từ khóa ngắn hơn, ví dụ “ví nâu” hoặc “chìa khóa xe”, hoặc bỏ bớt một điều kiện tìm.",
+                        "Try a shorter keyword, like “brown wallet” or “car keys”, or remove one search filter.",
+                      )
+                    : tr(
+                        "Đăng tin để người khác có thể kết nối với bạn.",
+                        "Post a report so others can connect with you.",
+                      )
+                }
                 action={
-                  <Button
-                    title={tr("Xóa bộ lọc và tìm lại", "Clear filters & search again")}
-                    icon="search"
-                    secondary
-                    onPress={() => a.run(resetFilters)}
-                  />
+                  hasSearch ? (
+                    <View style={[s.row, { justifyContent: "center" }]}>
+                      <Button
+                        title={tr("Thử từ khóa khác", "Try another keyword")}
+                        icon="search"
+                        minHeight={44}
+                        onPress={() => searchRef.current?.focus?.()}
+                      />
+                      {Boolean(attempt.area.trim()) && (
+                        <Button
+                          title={tr("Nới khu vực", "Expand area")}
+                          icon="pin"
+                          minHeight={44}
+                          secondary
+                          onPress={() => a.run(() => recoverSearch("area"))}
+                        />
+                      )}
+                      {relatedMode && (
+                        <Button
+                          title={
+                            relatedMode === "category"
+                              ? tr(
+                                  "Xem tin cùng danh mục",
+                                  "Browse the same category",
+                                )
+                              : relatedMode === "photo"
+                                ? tr(
+                                    "Thử chỉ tìm bằng ảnh",
+                                    "Search with the photo only",
+                                  )
+                                : tr(
+                                    "Xem tin gần giống",
+                                    "Look for similar reports",
+                                  )
+                          }
+                          icon="sparkles"
+                          minHeight={44}
+                          secondary
+                          onPress={() => a.run(() => recoverSearch("related"))}
+                        />
+                      )}
+                    </View>
+                  ) : (
+                    <Button
+                      title={tr("Đăng tin", "Post a report")}
+                      icon="plus"
+                      minHeight={44}
+                      onPress={() => router.push("/report/new")}
+                    />
+                  )
                 }
               />
             </Card>
-          ) : (
+          ) : rows.length > 0 ? (
             <View style={{ gap: space.lg }}>
               <ReportList reports={rows} columns={2} />
               <Pagination
@@ -1040,7 +1186,7 @@ function Discovery() {
                 onChange={goToPage}
               />
             </View>
-          )}
+          ) : null}
         </View>
 
         {/* Right Utilitarian Quick Actions Sidebar */}
@@ -1048,7 +1194,11 @@ function Discovery() {
           delay={130}
           duration={440}
           distance={12}
-          style={isDesktop ? { width: 348, flexShrink: 0, gap: 16 } : { width: "100%", gap: 16 }}
+          style={
+            isDesktop
+              ? { width: 348, flexShrink: 0, gap: 16 }
+              : { width: "100%", gap: 16 }
+          }
         >
           <View style={ui.sidebarCard}>
             <Text style={[ui.bentoKicker, { paddingHorizontal: 10 }]}>
@@ -1057,7 +1207,10 @@ function Discovery() {
             <View style={{ gap: 2 }}>
               <QuickActionItem
                 icon="plus"
-                title={tr("Đăng tin mất hoặc nhặt đồ", "Post a lost or found item")}
+                title={tr(
+                  "Đăng tin mất hoặc nhặt đồ",
+                  "Post a lost or found item",
+                )}
                 subtitle={tr(
                   "Mô tả đặc điểm công khai và khu vực",
                   "Share public traits and neighborhood",
@@ -1066,7 +1219,10 @@ function Discovery() {
               />
               <QuickActionItem
                 icon="sparkles"
-                title={tr("Tìm kiếm đối ứng bằng ảnh", "Visual AI match search")}
+                title={tr(
+                  "Tìm kiếm đối ứng bằng ảnh",
+                  "Visual AI match search",
+                )}
                 subtitle={tr(
                   "Chọn ảnh đồ vật để AI gợi ý tin khớp",
                   "Upload a photo for AI counterpart matches",
@@ -1077,7 +1233,10 @@ function Discovery() {
               />
               <QuickActionItem
                 icon="handshake"
-                title={tr("Yêu cầu & lịch hẹn bàn giao", "Claims & handover schedule")}
+                title={tr(
+                  "Yêu cầu & lịch hẹn bàn giao",
+                  "Claims & handover schedule",
+                )}
                 subtitle={tr(
                   "Trao đổi riêng tư và xác nhận trả đồ",
                   "Coordinate privately and confirm return",

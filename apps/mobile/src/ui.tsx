@@ -354,6 +354,7 @@ export function Button({
   icon,
   fullWidth = false,
   loading = false,
+  minHeight,
 }: {
   title: string;
   onPress: () => void;
@@ -362,6 +363,7 @@ export function Button({
   icon?: IconName;
   fullWidth?: boolean;
   loading?: boolean;
+  minHeight?: number;
 }) {
   const { colors: c } = useTheme();
   const s = useStyles();
@@ -386,6 +388,7 @@ export function Button({
         s.button,
         secondary && s.secondary,
         fullWidth && { width: "100%" },
+        minHeight !== undefined && { minHeight },
         (hovered || pressed) &&
           !blocked && {
             backgroundColor: secondary ? c.surfaceHover : c.greenHover,
