@@ -425,12 +425,9 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
         .fill(
           "Mở lại yêu cầu và đình chỉ demo để kiểm thử quyền khiếu nại; hai bên sẽ giao lại sau xét lại.",
         );
-      await expect(
-        record.getByRole("button", {
-          name: "Đã chọn: Mở lại yêu cầu",
-          exact: true,
-        }),
-      ).toBeVisible();
+      await record
+        .getByRole("button", { name: "Mở lại yêu cầu", exact: true })
+        .click();
       await record
         .getByRole("button", { name: "Đình chỉ hoạt động 7 ngày", exact: true })
         .click();
@@ -450,7 +447,10 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
         .getByRole("button", { name: "Xem lại quyết định", exact: true })
         .click();
       await expect(
-        record.getByText("Sẽ mở lại yêu cầu;", { exact: false }),
+        record.getByText(
+          "Hai bên sẽ hẹn lại. Xác nhận giao đồ cũ không còn hiệu lực.",
+          { exact: false },
+        ),
       ).toBeVisible();
       await record
         .getByRole("button", { name: "Lưu quyết định đã xem xét", exact: true })

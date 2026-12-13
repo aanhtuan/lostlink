@@ -41,8 +41,13 @@ def test_connection_roundtrip_and_private_roles(users, kind):
     cases = read(recipient, "abuse_reports", f"&claim_id=eq.{c}&resolved=eq.false")
     assert len(cases) == 1 and cases[0]["subject_id"] == holder["id"]
     assert read(holder, "account_sanctions", f"&case_id=eq.{cases[0]['id']}") == []
+    for party in (holder, recipient):
+        rpc(party, "submit_case_statement", {
+            "p_case_id": cases[0]["id"],
+            "p_body": "Giải trình của tôi về buổi hẹn bàn giao.",
+        })
     rpc(admin, "review_case", {
-        "p_case_id": cases[0]["id"], "p_resolution": "close", "p_target": holder["id"],
+        "p_case_id": cases[0]["id"], "p_resolution": "close_unverified", "p_target": holder["id"],
         "p_action": "warning", "p_reason": "Đã nghe giải trình hai bên và xác minh việc giao trả.",
         "p_findings": "Người giao xác nhận sai, cần cảnh báo theo hồ sơ thử nghiệm.", "p_heard_both": True,
     })

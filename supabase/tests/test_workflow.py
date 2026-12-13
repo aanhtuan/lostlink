@@ -62,7 +62,7 @@ def read(user, table, query=""):
 
 @pytest.fixture(scope="module")
 def users():
-    assert URL in ("http://127.0.0.1:56321", "http://localhost:56321", "http://127.0.0.1:57321"), (
+    assert URL in ("http://127.0.0.1:56321", "http://localhost:56321", "http://127.0.0.1:57321", "http://127.0.0.1:59321"), (
         "Refuse non-LostLink local URL"
     )
     output = []

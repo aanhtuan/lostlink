@@ -385,14 +385,14 @@ function Discovery() {
     const from = (nextPage - 1) * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
 
-    let q = supabase
-      .from("reports")
-      .select(
-        "id,title,kind,category,area,description,status,owner_id,occurred_at,ai_status,hidden",
-        { count: "exact" },
-      )
-      .order("created_at", { ascending: false })
-      .range(from, to);
+    const reports = supabase.from("reports");
+    const selection = nextMine
+      ? reports.select("*", { count: "exact" })
+      : reports.select(
+          "id,title,kind,category,area,description,status,owner_id,occurred_at,ai_status,hidden",
+          { count: "exact" },
+        );
+    let q = selection.order("created_at", { ascending: false }).range(from, to);
     if (nextMine) q = q.eq("owner_id", session!.user.id);
     else q = q.eq("status", "open").eq("hidden", false);
     if (!clear && nextKind) q = q.eq("kind", nextKind);

@@ -14,6 +14,7 @@ import {
   supabase,
   unwrap,
   rpc,
+  claimStatusKey,
   type Claim,
   type Media,
   type Report,
@@ -387,6 +388,8 @@ function Content({ id }: { id: string }) {
                   chatStyles.statusDot,
                   {
                     backgroundColor:
+                      claim.handover_review_state === "pending" ||
+                      claim.handover_review_state === "unverified" ||
                       claim.status === "disputed"
                         ? colors.amberDot
                         : colors.emerald,
@@ -397,7 +400,7 @@ function Content({ id }: { id: string }) {
                 {holder
                   ? tr("Người nhận đồ", "Recipient")
                   : tr("Người giữ đồ", "Item holder")}{" "}
-                · {stateLabel(claim.status)}
+                · {stateLabel(claimStatusKey(claim))}
               </Text>
             </View>
           </View>
@@ -470,7 +473,7 @@ function Content({ id }: { id: string }) {
                           "Yêu cầu nhận đồ đã được duyệt",
                           "Ownership claim approved",
                         )
-                    : `${tr("Trạng thái", "Status")}: ${stateLabel(claim.status)}`}
+                    : `${tr("Trạng thái", "Status")}: ${stateLabel(claimStatusKey(claim))}`}
                 </Text>
               </View>
               <Icon name="chevronRight" size={18} color={colors.muted} />
@@ -778,16 +781,18 @@ function Content({ id }: { id: string }) {
         )}
 
         {/* Handover Action Block embedded in conversation */}
-        <Handover
-          key={`${id}:${meeting?.id}:${meeting?.status}:${claim.status}`}
-          claimId={id}
-          claimStatus={claim.status}
-          holder={holder}
-          accepted={meeting?.status === "accepted"}
-          recipientName={otherName}
-          embedded
-          onChange={load}
-        />
+        {!claim.handover_review_state && (
+          <Handover
+            key={`${id}:${meeting?.id}:${meeting?.status}:${claim.status}`}
+            claimId={id}
+            claimStatus={claim.status}
+            holder={holder}
+            accepted={meeting?.status === "accepted"}
+            recipientName={otherName}
+            embedded
+            onChange={load}
+          />
+        )}
       </View>
 
       {/* Bottom Pill Composer Bar */}
@@ -884,44 +889,69 @@ function Content({ id }: { id: string }) {
         />
       )}
 
-      {["approved", "completed"].includes(claim.status) && (
+      {claim.handover_review_state && (
         <Card>
           <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-            {tr("Báo cáo vấn đề bàn giao", "Report Handover Issue")}
+            {stateLabel(claimStatusKey(claim))}
           </Text>
-          <Field
-            label={tr("Nội dung tranh chấp", "Issue details")}
-            value={reason}
-            onChangeText={setReason}
-            multiline
-            maxLength={2000}
-          />
-          <Button
-            title={
-              holder
-                ? tr("Báo cáo vấn đề giao trả", "Report handover issue")
-                : tr(
-                    "Tôi chưa nhận được đồ / Báo cáo vấn đề",
-                    "Item not received / Report issue",
+          <Text style={styles.muted}>
+            {claim.handover_review_state === "pending"
+              ? tr(
+                  "Xem hạn và gửi giải trình trong hồ sơ bên dưới.",
+                  "Check the deadline and respond in the case record below.",
+                )
+              : claim.handover_review_state === "confirmed"
+                ? tr(
+                    "Quản trị viên đã xem hồ sơ và xác minh việc giao đồ. Xem lý do quyết định bên dưới.",
+                    "An administrator reviewed the case and verified the handover. See the decision below.",
                   )
-            }
-            secondary
-            disabled={a.busy || reason.trim().length < 10}
-            onPress={() =>
-              a.run(() =>
-                change("dispute_claim", { p_claim_id: id, p_reason: reason }),
-              )
-            }
-          />
+                : tr(
+                    "Quản trị viên đã đóng hồ sơ nhưng chưa xác minh được người nhận đã nhận đồ. Xem lý do quyết định bên dưới.",
+                    "The administrator closed the case without verifying that the recipient received the item. See the decision below.",
+                  )}
+          </Text>
         </Card>
       )}
 
+      {claim.handover_review_state !== "pending" &&
+        ["approved", "completed"].includes(claim.status) && (
+          <Card>
+            <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
+              {tr("Báo cáo vấn đề bàn giao", "Report Handover Issue")}
+            </Text>
+            <Field
+              label={tr("Nội dung tranh chấp", "Issue details")}
+              value={reason}
+              onChangeText={setReason}
+              multiline
+              maxLength={2000}
+            />
+            <Button
+              title={
+                holder
+                  ? tr("Báo cáo vấn đề giao trả", "Report handover issue")
+                  : tr(
+                      "Tôi chưa nhận được đồ / Báo cáo vấn đề",
+                      "Item not received / Report issue",
+                    )
+              }
+              secondary
+              disabled={a.busy || reason.trim().length < 10}
+              onPress={() =>
+                a.run(() =>
+                  change("dispute_claim", { p_claim_id: id, p_reason: reason }),
+                )
+              }
+            />
+          </Card>
+        )}
+
       <AccountAccountability
-        key={`${id}:${claim.status}:${caseRefresh}`}
+        key={`${id}:${claim.status}:${claim.handover_review_state}:${caseRefresh}`}
         claimId={id}
       />
 
-      {claim.status === "disputed" && (
+      {claim.status === "disputed" && !claim.handover_review_state && (
         <Card>
           <Text style={styles.text}>
             {tr(
@@ -932,7 +962,7 @@ function Content({ id }: { id: string }) {
         </Card>
       )}
 
-      {claim.status === "completed" && (
+      {claim.status === "completed" && !claim.handover_review_state && (
         <Card>
           <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
             {tr("Giao trả đã hoàn tất", "Handover Completed")}

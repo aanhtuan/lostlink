@@ -18,6 +18,7 @@ import {
 import { Link } from "expo-router";
 import { useSession } from "./session";
 import {
+  reportStatusKey,
   api,
   configured,
   supabase,
@@ -1159,10 +1160,15 @@ export function ReportCard({
                 {report.area || tr("Chưa có khu vực", "No area specified")}
               </Text>
             </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            >
               {report.status && report.status !== "open" && (
                 <Text style={[s.muted, { fontSize: 12 }]}>
-                  {stateLabel(report.status)} ·{" "}
+                  {stateLabel(
+                    reportStatusKey(report.status, report.return_unverified),
+                  )}{" "}
+                  ·{" "}
                 </Text>
               )}
               <View
