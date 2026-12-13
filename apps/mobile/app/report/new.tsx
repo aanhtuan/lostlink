@@ -25,7 +25,8 @@ import {
   uploadPhoto,
   type PickedPhoto,
 } from "../../src/photos";
-import { blurPhotoBandOnWeb, detectSensitiveText } from "../../src/privacy";
+import { detectSensitiveText } from "../../src/privacy";
+import { PhotoPrivacyEditor } from "../../src/PhotoPrivacyEditor";
 import { breakpoints, radius, space, useTheme } from "../../src/theme";
 import { FadeInView } from "../../src/motion";
 import {
@@ -91,12 +92,15 @@ function Form() {
     [date, setDate] = useState(new Date().toISOString()),
     [photos, setPhotos] = useState<PickedPhoto[]>([]),
     [existing, setExisting] = useState<Media[]>([]),
-    [redacted, setRedacted] = useState(false),
+    [photoReview, setPhotoReview] = useState<Record<string, "checked" | "masked">>({}),
+    [reviewingId, setReviewingId] = useState<string>(),
     [saved, setSaved] = useState(false),
     [notice, setNotice] = useState(""),
     [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null),
     [appliedPhoto, setAppliedPhoto] = useState<PickedPhoto>();
   const a = useAction();
+  const reviewPhoto = photos.find((photo) => photo.id === reviewingId);
+  const pendingReview = photos.some((photo) => !photoReview[photo.id]);
 
   async function loadReport() {
     if (!edit) return;
@@ -121,7 +125,7 @@ function Form() {
   }, [edit]);
 
   const firstPhoto = photos[0];
-  const photoToAnalyze = saved ? undefined : firstPhoto;
+  const photoToAnalyze = !saved && firstPhoto && photoReview[firstPhoto.id] ? firstPhoto : undefined;
   useEffect(() => {
     if (!photoToAnalyze) return;
     const photo = photoToAnalyze;
@@ -196,6 +200,8 @@ function Form() {
     const at = new Date(date);
     if (!Number.isFinite(at.getTime()))
       throw new Error("Thời gian không hợp lệ");
+    if (reviewPhoto || pendingReview)
+      throw new Error(tr("Kiểm tra tất cả ảnh trước khi lưu.", "Review every photo before publishing."));
     if (!saved) {
       await rpc("save_report", {
         p_id: id,
@@ -222,24 +228,14 @@ function Form() {
     if (existing.length + photos.length >= 3)
       throw new Error("Mỗi tin có tối đa ba ảnh");
     const p = await pickPhoto(camera);
-    if (p) setPhotos((current) => [...current, p]);
-  }
-
-  async function redactPhoto(index: number, band: "top" | "center" | "bottom") {
-    const target = photos[index];
-    if (!target) return;
-    const redactedUri = await blurPhotoBandOnWeb(target.uri, band);
-    setRedacted(true);
-    setPhotos(
-      photos.map((item, i) =>
-        i === index ? { ...item, uri: redactedUri, file: undefined } : item,
-      ),
-    );
+    if (p) {
+      setPhotos((current) => [...current, p]);
+      setReviewingId(p.id);
+    }
   }
 
   const sensitiveWarnings = detectSensitiveText(`${title} ${description}`);
   const showDocPrivacyHint =
-    redacted ||
     Boolean(analysis?.sensitive_document) ||
     analysis?.suggested_category === "documents" ||
     category === "documents";
@@ -364,8 +360,8 @@ function Form() {
       </Text>
       <Text style={s.muted}>
         {tr(
-          "Tối đa 3 ảnh. Ưu tiên ảnh rõ nét, chụp đủ đồ vật. Chọn ảnh để AI tự gợi ý loại đồ vật và đặc điểm.",
-          "Up to 3 clear photos. Select a photo for automatic AI category and trait suggestions.",
+          "Tối đa 3 ảnh. Ưu tiên ảnh rõ nét, chụp đủ đồ vật. Kiểm tra ảnh đầu tiên để nhận gợi ý về đồ vật.",
+          "Up to 3 clear photos. Review the first photo to get AI suggestions.",
         )}
       </Text>
       {photoToAnalyze && !currentResult && (
@@ -454,8 +450,7 @@ function Form() {
             </Text>
           </View>
           <Text style={[s.muted, { color: colors.amber }]}>
-            Hãy che mờ số CCCD, mã thẻ hoặc mã QR trên ảnh công khai trước khi
-            lưu để tránh lộ thông tin cá nhân và chống nhận vơ.
+            Hãy che số CCCD, mã thẻ hoặc mã QR trước khi công khai ảnh.
           </Text>
         </View>
       )}
@@ -477,39 +472,42 @@ function Form() {
           </View>
         ))}
         {photos.map((p, i) => (
-          <View key={`${p.uri.slice(0, 48)}-${i}`} style={{ gap: 8 }}>
+          <View key={p.id} style={{ gap: 8 }}>
             <Image source={{ uri: p.uri }} style={s.photo} />
-            {Platform.OS === "web" && showDocPrivacyHint && !saved && (
-              <View style={s.row}>
-                <Button
-                  title="Che mờ giữa ảnh"
-                  secondary
-                  disabled={a.busy}
-                  onPress={() => a.run(() => redactPhoto(i, "center"))}
-                />
-                <Button
-                  title="Che mờ phần dưới"
-                  secondary
-                  disabled={a.busy}
-                  onPress={() => a.run(() => redactPhoto(i, "bottom"))}
-                />
-              </View>
-            )}
-            <Button
-              title="Bỏ ảnh"
-              secondary
-              disabled={a.busy}
-              onPress={() => setPhotos(photos.filter((_, j) => i !== j))}
-            />
+            <Text style={s.muted}>{photoReview[p.id] === "masked"
+              ? tr("Đã che thông tin", "Private details masked")
+              : photoReview[p.id] === "checked"
+                ? tr("Đã kiểm tra ảnh", "Photo reviewed")
+                : tr("Chưa kiểm tra ảnh", "Photo needs review")}</Text>
+            <Button secondary title={tr(`Kiểm tra ảnh ${i + 1}`, `Review photo ${i + 1}`)}
+              disabled={a.busy || Boolean(reviewPhoto) || saved}
+              onPress={() => setReviewingId(p.id)} />
+            <Button title={tr("Bỏ ảnh", "Remove photo")} secondary disabled={a.busy || Boolean(reviewPhoto)}
+              onPress={() => setPhotos((current) => current.filter((item) => item.id !== p.id))} />
           </View>
         ))}
       </View>
+      {reviewPhoto && (
+        <PhotoPrivacyEditor key={reviewPhoto.id} photo={reviewPhoto}
+          onClose={() => setReviewingId(undefined)}
+          onConfirm={(photo, redacted) => {
+            setPhotos((current) => current.map((p) => p.id === photo.id ? photo : p));
+            setPhotoReview((current) => ({
+              ...current, [photo.id]: redacted || current[photo.id] === "masked" ? "masked" : "checked",
+            }));
+            setReviewingId(undefined);
+          }}
+        />
+      )}
+      {!reviewPhoto && pendingReview && (
+        <Text style={s.muted}>{tr("Kiểm tra các ảnh chưa duyệt để lưu tin.", "Review the remaining photos before publishing.")}</Text>
+      )}
       <View style={s.row}>
         <Button
           secondary
           title={tr("Chọn ảnh (tối đa 3)", "Select photo (max 3)")}
           icon="image"
-          disabled={a.busy}
+          disabled={a.busy || Boolean(reviewPhoto) || saved}
           onPress={() => a.run(() => add())}
         />
         {Platform.OS !== "web" && (
@@ -517,7 +515,7 @@ function Form() {
             secondary
             title={tr("Chụp ảnh", "Take photo")}
             icon="camera"
-            disabled={a.busy}
+            disabled={a.busy || Boolean(reviewPhoto) || saved}
             onPress={() => a.run(() => add(true))}
           />
         )}
@@ -536,7 +534,7 @@ function Form() {
               ? tr("Thử tải tiếp ảnh", "Retry uploading photos")
               : tr("Lưu tin", "Publish report")
         }
-        disabled={a.busy}
+        disabled={a.busy || Boolean(reviewPhoto) || pendingReview}
         onPress={() => a.run(save)}
       />
       {saved && (

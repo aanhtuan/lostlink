@@ -26,6 +26,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.12.19'
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-vie
       - run: uv sync --project services/ai --locked
       - run: uv run --project services/ai ruff check --config services/ai/ruff.toml services/ai supabase/tests scripts
       - run: uv run --project services/ai pytest services/ai/tests -q

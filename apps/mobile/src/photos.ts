@@ -3,7 +3,12 @@ import * as Picker from "expo-image-picker";
 import * as Manipulator from "expo-image-manipulator";
 import { Platform } from "react-native";
 import { api } from "./client";
-export type PickedPhoto = { id: string; uri: string; name: string };
+export type PickedPhoto = {
+  id: string;
+  uri: string;
+  name: string;
+  aspectRatio?: number;
+};
 export async function pickPhoto(camera = false): Promise<PickedPhoto | null> {
   if (camera) {
     const p = await Picker.requestCameraPermissionsAsync();
@@ -18,7 +23,12 @@ export async function pickPhoto(camera = false): Promise<PickedPhoto | null> {
     [{ resize: { width: 1200 } }],
     { compress: 0.85, format: Manipulator.SaveFormat.JPEG },
   );
-  return { id: Crypto.randomUUID(), uri: image.uri, name: "photo.jpg" };
+  return {
+    id: Crypto.randomUUID(),
+    uri: image.uri,
+    name: "photo.jpg",
+    aspectRatio: image.width / image.height,
+  };
 }
 export async function appendPhoto(
   form: FormData,
