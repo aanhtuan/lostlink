@@ -47,6 +47,8 @@ import {
   useStyles,
 } from "../../src/ui";
 
+let claimChannelSequence = 0;
+
 type Message = {
   id: string;
   sender_id: string;
@@ -210,7 +212,7 @@ function Content({ id }: { id: string }) {
 
   useEffect(() => {
     const channel = supabase
-      .channel(`claim-${id}`)
+      .channel(`claim-${id}:${++claimChannelSequence}`)
       .on(
         "postgres_changes",
         {

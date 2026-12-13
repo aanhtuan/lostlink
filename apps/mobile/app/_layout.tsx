@@ -24,6 +24,13 @@ import {
 } from "../src/theme";
 import { Icon, type IconName } from "../src/icons";
 import { ScalePressable } from "../src/motion";
+import { NotificationBell } from "../src/NotificationBell";
+import {
+  UnreadNotificationsProvider,
+  unreadNotificationDescriptionId,
+  unreadNotificationText,
+  useUnreadNotifications,
+} from "../src/unreadNotifications";
 
 const links = [
   {
@@ -323,9 +330,11 @@ function ThemeSwitcher({ compact }: { compact: boolean }) {
 function NavigationLink({
   item,
   mobile = false,
+  unreadCount = 0,
 }: {
   item: (typeof links)[number];
   mobile?: boolean;
+  unreadCount?: number;
 }) {
   const { colors } = useTheme();
   const { tr } = useI18n();
@@ -334,6 +343,7 @@ function NavigationLink({
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const label = tr(item.vi, item.en);
+  const mobileBell = mobile && item.href === "/notifications";
   const selected =
     item.href === "/"
       ? path === "/"
@@ -346,6 +356,16 @@ function NavigationLink({
         accessibilityRole="link"
         accessibilityState={{ selected }}
         accessibilityLabel={label}
+        aria-describedby={
+          Platform.OS === "web" && mobileBell && unreadCount > 0
+            ? unreadNotificationDescriptionId
+            : undefined
+        }
+        accessibilityHint={
+          mobileBell && unreadCount > 0
+            ? unreadNotificationText(unreadCount, tr)
+            : undefined
+        }
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         onPressIn={() => setPressed(true)}
@@ -360,13 +380,19 @@ function NavigationLink({
           pressed && { opacity: 0.72 },
         ])}
       >
-        {mobile && (
+        {mobileBell ? (
+          <NotificationBell
+            count={unreadCount}
+            size={18}
+            color={selected ? colors.ink : colors.muted}
+          />
+        ) : mobile ? (
           <Icon
             name={item.icon}
             size={18}
             color={selected ? colors.ink : colors.muted}
           />
-        )}
+        ) : null}
         <Text
           style={{
             fontSize: mobile ? 11.5 : 13.5,
@@ -384,6 +410,7 @@ function NavigationLink({
 
 function Header() {
   const { session } = useSession();
+  const { count } = useUnreadNotifications();
   const { colors } = useTheme();
   const { tr } = useI18n();
   const nav = useNavStyles(colors);
@@ -518,6 +545,14 @@ function Header() {
                   <Pressable
                     accessibilityRole="link"
                     accessibilityLabel={tr("Mở thông báo", "Open alerts")}
+                    aria-describedby={
+                      Platform.OS === "web" && count > 0
+                        ? unreadNotificationDescriptionId
+                        : undefined
+                    }
+                    accessibilityHint={
+                      count > 0 ? unreadNotificationText(count, tr) : undefined
+                    }
                     onHoverIn={() => setBellHovered(true)}
                     onHoverOut={() => setBellHovered(false)}
                     style={StyleSheet.flatten([
@@ -528,8 +563,8 @@ function Header() {
                       },
                     ])}
                   >
-                    <Icon
-                      name="bell"
+                    <NotificationBell
+                      count={count}
                       size={14}
                       color={bellHovered ? colors.ink : colors.muted}
                     />
@@ -611,6 +646,7 @@ function Header() {
 
 function Navigation() {
   const { session } = useSession();
+  const { count } = useUnreadNotifications();
   const { colors, isDark } = useTheme();
   const nav = useNavStyles(colors);
   const { width } = useWindowDimensions();
@@ -629,7 +665,12 @@ function Navigation() {
         <SafeAreaView edges={["bottom"]} style={nav.bottom}>
           <View style={nav.bottomInner}>
             {links.map((item) => (
-              <NavigationLink key={item.href} item={item} mobile />
+              <NavigationLink
+                key={item.href}
+                item={item}
+                mobile
+                unreadCount={item.href === "/notifications" ? count : 0}
+              />
             ))}
           </View>
         </SafeAreaView>
@@ -643,7 +684,9 @@ export default function Layout() {
     <LanguageProvider>
       <ThemeProvider>
         <SessionProvider>
-          <Navigation />
+          <UnreadNotificationsProvider>
+            <Navigation />
+          </UnreadNotificationsProvider>
         </SessionProvider>
       </ThemeProvider>
     </LanguageProvider>

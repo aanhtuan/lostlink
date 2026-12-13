@@ -5,6 +5,7 @@ import { supabase, unwrap, rpc } from "../src/client";
 import { space, useTheme } from "../src/theme";
 import { Icon } from "../src/icons";
 import { FadeInView, PulseDot } from "../src/motion";
+import { useUnreadNotifications } from "../src/unreadNotifications";
 import {
   Button,
   Card,
@@ -19,6 +20,7 @@ import {
 } from "../src/ui";
 
 const PAGE_SIZE = 15;
+let listChannelSequence = 0;
 
 type Notice = {
   id: string;
@@ -47,6 +49,7 @@ export default function Notifications() {
 }
 
 function List() {
+  const { refresh } = useUnreadNotifications();
   const { colors } = useTheme();
   const { tr, dateLocale } = useI18n();
   const s = useStyles();
@@ -76,7 +79,7 @@ function List() {
 
   useEffect(() => {
     const c = supabase
-      .channel("notifications")
+      .channel(`notification-list:${++listChannelSequence}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications" },
@@ -168,6 +171,7 @@ function List() {
                   onPress={() =>
                     a.run(async () => {
                       await rpc("mark_notification", { p_id: n.id });
+                      refresh();
                       if (n.claim_id)
                         router.push({
                           pathname: "/claim/[id]",
