@@ -723,6 +723,14 @@ function Discovery() {
           </ScalePressable>
         </View>
 
+        <View style={s.row}>
+          <Button
+            secondary
+            title={tr("Tìm theo hành trình", "Search by journey")}
+            onPress={() => router.push("/journey")}
+          />
+        </View>
+
         {photo && (
           <FadeInView duration={240} distance={6} style={ui.photoBar}>
             <Image

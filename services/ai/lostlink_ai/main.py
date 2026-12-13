@@ -13,6 +13,7 @@ from .auth import Identity, identity
 from .backend import rest
 from .config import settings
 from .embedding import embedder, vector_literal
+from .journey import router as journey_router
 from .media import read_upload, router, storage
 
 
@@ -49,6 +50,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 app.include_router(router)
+app.include_router(journey_router)
 
 
 @app.get("/health")

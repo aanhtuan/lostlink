@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     model_enabled: bool = True
     cpu_threads: int = 2
     worker_enabled: bool = False
+    journey_llm_url: str = ""
+    journey_llm_model: str = ""
+    journey_llm_api_key: str = ""
 
 
 @lru_cache
