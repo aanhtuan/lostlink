@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { Link, useFocusEffect } from "expo-router";
+import { Link, useIsFocused } from "expo-router";
 import { rpc } from "./client";
 import { useSession } from "./session";
 import {
@@ -568,24 +568,24 @@ export function AccountAccountability({
   const { tr } = useI18n();
   const [data, setData] = useState<AccountSummary | null>(null);
   const [error, setError] = useState("");
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      rpc<AccountSummary>("my_accountability")
-        .then((result) => {
-          if (active) {
-            setData(result);
-            setError("");
-          }
-        })
-        .catch(() => {
-          if (active) setError("Chưa tải được hồ sơ. Vui lòng thử lại.");
-        });
-      return () => {
-        active = false;
-      };
-    }, [claimId, refreshKey]),
-  );
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused) return;
+    let active = true;
+    rpc<AccountSummary>("my_accountability")
+      .then((result) => {
+        if (active) {
+          setData(result);
+          setError("");
+        }
+      })
+      .catch(() => {
+        if (active) setError("Chưa tải được hồ sơ. Vui lòng thử lại.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [focused, refreshKey]);
   async function load() {
     try {
       setData(await rpc<AccountSummary>("my_accountability"));
