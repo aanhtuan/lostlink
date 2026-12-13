@@ -44,7 +44,7 @@ for (const [identity, name, isAdmin] of [
     if (isAdmin) {
       await adminLink.click();
       await expect(
-        page.getByRole("heading", { name: "Lý do thao tác", exact: true }),
+        page.getByRole("heading", { name: "Việc cần xử lý", exact: true }),
       ).toBeVisible();
     } else {
       // Both participants can choose either report type using the same account.
@@ -62,7 +62,7 @@ for (const [identity, name, isAdmin] of [
         }),
       ).toBeVisible();
       await expect(
-        page.getByRole("heading", { name: "Lý do thao tác", exact: true }),
+        page.getByRole("heading", { name: "Việc cần xử lý", exact: true }),
       ).toHaveCount(0);
     }
 

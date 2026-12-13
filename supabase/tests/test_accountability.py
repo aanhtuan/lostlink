@@ -48,11 +48,48 @@ def test_report_does_not_punish_and_records_are_scoped(users):
         assert record["case"]["subject_id"] == recipient["id"]
         assert "claim_evidence" not in record and "messages" not in record
         assert "code_hash" not in str(record) and "salt" not in str(record)
+        assert record["meetings"][0]["status"] == "accepted"
+        if user == admin:
+            assert "place" not in record["meetings"][0]
+            assert "maps_url" not in record["meetings"][0]
+        else:
+            assert record["meetings"][0]["place"] == "Quầy lễ tân trường học"
     rpc(outsider, "case_record", {"p_case_id": case_id}, ok=False)
     rpc(outsider, "case_record", {"p_case_id": str(uuid.uuid4())}, ok=False)
     assert not request("/rest/v1/rpc/case_record", method="POST", body={"p_case_id": case_id}).is_success
     assert read(admin, "claim_evidence", f"&claim_id=eq.{c}") == []
     assert read(admin, "messages", f"&claim_id=eq.{c}") == []
+    assert read(admin, "meetings", f"&claim_id=eq.{c}") == []
+
+
+def test_post_moderation_requires_uninvolved_admin_and_audits_once(users):
+    author, reporter, outsider, admin = users
+    post_id = report(author)
+    case_id = rpc(reporter, "report_abuse", {"p_report_id": post_id, "p_reason": "Tin đăng có nội dung cần kiểm tra lại."})
+    args = {"p_action": "resolve_abuse_hide", "p_target": case_id, "p_note": "Đã kiểm tra và xác nhận nội dung không phù hợp."}
+    rpc(outsider, "admin_action", args, ok=False)
+    involved = [author["id"], reporter["id"]]
+    with psycopg.connect(DB) as db:
+        db.execute("insert into admins(user_id) select unnest(%s::uuid[])", (involved,))
+    try:
+        for actor in (author, reporter):
+            rpc(actor, "admin_action", args, ok=False)
+    finally:
+        with psycopg.connect(DB) as db:
+            db.execute("delete from admins where user_id=any(%s::uuid[])", (involved,))
+    assert not read(reporter, "abuse_reports", f"&id=eq.{case_id}")[0]["resolved"]
+    assert not read(outsider, "reports", f"&id=eq.{post_id}")[0]["hidden"]
+    keep_case = rpc(outsider, "report_abuse", {"p_report_id": post_id, "p_reason": "Báo cáo riêng chưa đủ căn cứ kết luận."})
+    rpc(admin, "admin_action", {**args, "p_action": "resolve_abuse", "p_target": keep_case})
+    assert read(outsider, "abuse_reports", f"&id=eq.{keep_case}")[0]["resolved"]
+    assert not read(outsider, "reports", f"&id=eq.{post_id}")[0]["hidden"]
+    rpc(admin, "admin_action", args)
+    rpc(admin, "admin_action", args, ok=False)
+    assert read(outsider, "reports", f"&id=eq.{post_id}") == []
+    assert read(reporter, "abuse_reports", f"&id=eq.{case_id}")[0]["decision_reason"] == args["p_note"]
+    assert len(read(admin, "audit_log", f"&target=eq.{post_id}&action=eq.hide")) == 1
+    assert len(read(admin, "audit_log", f"&target=eq.{case_id}&action=eq.resolve_abuse_hide")) == 1
+    assert read(outsider, "audit_log", f"&target=eq.{case_id}") == []
 
 
 def test_statements_both_parties_only_and_no_silent_edit_after_decision(users):

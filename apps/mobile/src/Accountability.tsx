@@ -46,7 +46,7 @@ type Record = {
   case: Case;
   participants: { id: string; display_name: string }[];
   statements: { user_id: string; body: string }[];
-  meetings: { place: string; scheduled_at: string; status: string }[];
+  meetings: { place?: string; scheduled_at: string; status: string }[];
   events: { event: string; created_at: string }[];
   sanction: Sanction | null;
 };
@@ -124,7 +124,7 @@ export function CaseRecord({
             </Text>
             {record.meetings.map((m, i) => (
               <Text key={i} style={styles.muted}>
-                Lịch hẹn: {m.place} ·{" "}
+                Lịch hẹn: {m.place ? `${m.place} · ` : ""}
                 {new Date(m.scheduled_at).toLocaleString("vi-VN")} ·{" "}
                 {m.status === "accepted"
                   ? "Đã đồng ý"
@@ -189,6 +189,11 @@ export function CaseRecord({
                     : "Đã đóng hồ sơ. Lịch sử bàn giao được giữ lại."}
                 </Text>
               </>
+            )}
+            {admin && party && !record.case.resolved && (
+              <Text style={styles.muted}>
+                Cần quản trị viên khác xử lý vì bạn là một bên trong hồ sơ.
+              </Text>
             )}
             {admin && !party && !record.case.resolved && (
               <>
@@ -472,10 +477,7 @@ export function AccountAccountability({ claimId }: { claimId?: string }) {
         <ErrorText error={error} />
         {!cases.length && (
           <Text style={styles.muted}>
-            {tr(
-              "Chưa có hồ sơ báo cáo liên quan.",
-              "No related case records.",
-            )}
+            {tr("Chưa có hồ sơ báo cáo liên quan.", "No related case records.")}
           </Text>
         )}
       </Card>
@@ -506,9 +508,11 @@ export function AccountAccountability({ claimId }: { claimId?: string }) {
 
 export function SanctionReview({
   sanction,
+  accountName,
   onChanged,
 }: {
   sanction: Sanction;
+  accountName: string;
   onChanged: () => Promise<void>;
 }) {
   const [reason, setReason] = useState("");
@@ -518,6 +522,7 @@ export function SanctionReview({
   return (
     <Card>
       <Text style={styles.h2}>{actionName(sanction.action)}</Text>
+      <Text style={styles.label}>Tài khoản: {accountName}</Text>
       <Text style={styles.text}>{sanction.reason}</Text>
       <Text style={styles.muted}>
         {sanction.revoked_at ? "Đã thu hồi" : "Quyết định đã ban hành"} ·{" "}

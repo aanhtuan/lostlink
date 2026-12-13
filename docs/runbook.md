@@ -83,7 +83,14 @@ Tạo tài khoản bình thường và xác thực email trước. Người vậ
 insert into public.admins(user_id) values ('UUID-CUA-QUAN-TRI');
 ```
 
-Người dùng không thể tự cấp quyền. Admin chỉ đọc metadata yêu cầu; bằng chứng vẫn chỉ hai bên đọc. Trang Web `/admin` xử lý báo cáo, ẩn tin và mở hồ sơ bàn giao. Chế tài mới cần căn cứ, lý do, tài khoản thuộc hồ sơ và xác nhận cơ hội giải trình của hai bên; xem lại trước khi lưu. Cảnh cáo hoặc hạn chế yêu cầu/đình chỉ 7 ngày, có khiếu nại và thu hồi. Admin không xác nhận đã giao thay người dùng. Khôi phục khóa cũ chỉ xử lý `profiles.suspended`, không thu hồi chế tài mới; dùng mục quyết định/khiếu nại để thu hồi. Người bị đình chỉ vẫn truy cập Tài khoản để xem hồ sơ và khiếu nại.
+Người dùng không thể tự cấp quyền. Trên Web, vào **Tài khoản → Quản trị** để mở `/admin`.
+
+- **Việc cần xử lý:** xem riêng tranh chấp bàn giao và tin bị báo cáo, lọc hồ sơ đang chờ hoặc đã xử lý. Khi xét tin, có thể giữ nguyên tin hoặc ẩn tin và đóng báo cáo trong cùng thao tác. Quản trị viên có liên quan phải để người khác xét.
+- **Tin đăng:** tìm theo tiêu đề, lọc theo trạng thái ẩn và ẩn/hiện lại có lý do. Không chỉnh sửa nội dung người đăng.
+- **Chế tài và khiếu nại:** ban hành chế tài từ hồ sơ tranh chấp sau khi ghi căn cứ, lý do, chọn tài khoản và xác nhận cơ hội giải trình của hai bên. Có cảnh cáo, hạn chế tạo yêu cầu 7 ngày hoặc đình chỉ 7 ngày; quản trị viên có thể xét khiếu nại hoặc thu hồi. Khôi phục khóa cũ tại **Tài khoản** chỉ xử lý `profiles.suspended`.
+- **Nhật ký:** kiểm tra người thực hiện, đối tượng, thời điểm và lý do. Người bị đình chỉ vẫn vào được **Tài khoản** của họ để xem hồ sơ và khiếu nại.
+
+Quản trị viên xem được mốc lịch hẹn, sự kiện bàn giao và giải trình của hồ sơ. Bằng chứng sở hữu gốc, tin nhắn, địa chỉ chính xác và link Google Maps chỉ dành cho hai bên. Admin không duyệt yêu cầu nhận đồ hoặc xác nhận đã giao thay hai bên.
 
 Cờ `LOSTLINK_LOCAL_ANDROID=1` chỉ bật HTTP cho APK demo local/emulator. Build endpoint HTTPS không đặt cờ này; mặc định cleartext bị chặn. Ứng dụng ảnh không yêu cầu quyền microphone/overlay.
 

@@ -497,6 +497,9 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
         holder.getByText("Đang chờ xét khiếu nại", { exact: true }),
       ).toBeVisible();
       await admin
+        .getByRole("button", { name: "Chế tài và khiếu nại", exact: true })
+        .click();
+      await admin
         .getByRole("button", { name: "Làm mới bảng quản trị", exact: true })
         .click();
       const sanction = admin.getByTestId(`case-${caseId}`).locator("..");

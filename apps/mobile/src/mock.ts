@@ -492,6 +492,7 @@ function emitAuth(event: string, session: Session | null) {
 
 class MockQuery implements PromiseLike<{ data: any; error: null; count: number | null }> {
   private table: string;
+  private columns = "*";
   private wantCount = false;
   private filters: ((row: AnyRow) => boolean)[] = [];
   private sortCol: string | null = null;
@@ -505,13 +506,28 @@ class MockQuery implements PromiseLike<{ data: any; error: null; count: number |
     this.table = table;
   }
 
-  select(_cols = "*", opts?: { count?: "exact" }) {
+  select(cols = "*", opts?: { count?: "exact" }) {
+    this.columns = cols;
     if (opts?.count === "exact") this.wantCount = true;
     return this;
   }
 
   eq(col: string, val: unknown) {
     this.filters.push((row) => row[col] === val);
+    return this;
+  }
+
+  is(col: string, val: null) {
+    this.filters.push((row) => (row[col] ?? null) === val);
+    return this;
+  }
+
+  not(col: string, operator: "is", val: null) {
+    if (operator === "is") this.filters.push((row) => (row[col] ?? null) !== val);
+    return this;
+  }
+
+  returns() {
     return this;
   }
 
@@ -586,6 +602,12 @@ class MockQuery implements PromiseLike<{ data: any; error: null; count: number |
     }
     if (this.limitCount !== null) {
       rows = rows.slice(0, this.limitCount);
+    }
+    if (this.table === "abuse_reports" && this.columns.includes("report:reports(")) {
+      rows = rows.map((row) => ({
+        ...row,
+        report: db.reports.find((report) => report.id === row.report_id) ?? null,
+      }));
     }
     if (this.singleMode === "single") {
       return {
@@ -910,6 +932,7 @@ export async function mockRpc<T = unknown>(
         id: `ab-${Date.now()}`,
         report_id: args.p_report_id,
         claim_id: null,
+        creator_id: userId,
         reason: args.p_reason,
         resolved: false,
         created_at: new Date().toISOString(),
@@ -921,9 +944,19 @@ export async function mockRpc<T = unknown>(
       if (args.p_action === "hide" || args.p_action === "unhide") {
         const rep = db.reports.find((r) => r.id === args.p_target);
         if (rep) rep.hidden = args.p_action === "hide";
-      } else if (args.p_action === "resolve_abuse") {
+      } else if (args.p_action === "resolve_abuse" || args.p_action === "resolve_abuse_hide") {
         const ab = db.abuse_reports.find((x) => x.id === args.p_target);
-        if (ab) ab.resolved = true;
+        if (ab) {
+          ab.resolved = true;
+          ab.decision_reason = args.p_note;
+          if (args.p_action === "resolve_abuse_hide") {
+            const rep = db.reports.find((r) => r.id === ab.report_id);
+            if (rep) rep.hidden = true;
+          }
+        }
+      } else if (args.p_action === "restore") {
+        const profile = db.profiles.find((p) => p.id === args.p_target);
+        if (profile) profile.suspended = false;
       }
       db.audit_log.unshift({
         id: db.audit_log.length + 1,
