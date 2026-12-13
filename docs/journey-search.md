@@ -2,7 +2,7 @@
 
 Từ Khám phá, chọn **Tìm theo hành trình**. Ví dụ: “Hôm qua sáng mình ghé quán cà phê ở Duy Tân, rồi tới trường VKU. Đến trưa mới biết mất tai nghe.” Sửa tên đồ, các điểm đã ghé và ngày/giờ nếu cần, rồi bấm **Tìm đồ nhặt được**.
 
-- Tìm tối đa ba điểm cùng lúc. Điểm trống không lọc khu vực; ngày trống không lọc thời gian. Nếu nhớ buổi nhưng không nhớ ngày, ứng dụng không tự chọn ngày.
+- Tìm tối đa ba điểm cùng lúc. Điểm trống không lọc khu vực; ngày trống không lọc thời gian. Nếu nhớ buổi nhưng không nhớ ngày, ứng dụng gợi ý khung giờ; chỉ dùng khung giờ để lọc khi bạn nhập ngày.
 - Kết quả theo từng khu vực, chỉ gồm tin **nhặt được** còn mở và nhìn thấy với tài khoản tìm. Tên đồ là từ khóa trong tiêu đề/mô tả, không phải nhận dạng hình ảnh. Điểm ghé so khớp văn bản trong khu vực của tin. Khi không có kết quả, có thể tự sửa tên khu vực hoặc mở rộng giờ tìm, kể cả sau giờ phát hiện mất đồ.
 - Lời kể không được ghi thành tin hoặc lưu vào cơ sở dữ liệu. Không cần GPS. Không nhập địa chỉ riêng hay chi tiết dùng để chứng minh quyền sở hữu.
 

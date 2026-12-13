@@ -10,8 +10,8 @@ def test_extracts_two_stops_and_object_without_guessing_date():
         "item": "tai nghe",
         "places": ["Duy Tân", "trường"],
         "day": "",
-        "from_time": "",
-        "until_time": "",
+        "from_time": "05:00",
+        "until_time": "14:00",
     }
 
 
