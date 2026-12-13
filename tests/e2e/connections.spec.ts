@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import fs from "node:fs";
+import { readDisposableStack } from "./disposable-stack";
 import crypto from "node:crypto";
 
 // This suite writes synthetic accounts/posts only to the disposable local stack.
@@ -31,20 +31,7 @@ for (const kind of ["LOST", "FOUND"] as const) {
     request,
     baseURL,
   }) => {
-    const runner = process.env.GITHUB_ACTIONS === "true";
-    expect(baseURL).toBe(
-      runner ? "http://localhost:8081" : "http://localhost:8082",
-    );
-    const cfg = JSON.parse(
-      fs.readFileSync(
-        process.env.LOSTLINK_CONNECTION_STATUS ||
-          "artifacts/lost-connection-test/status.json",
-        "utf8",
-      ),
-    );
-    expect(cfg.API_URL).toBe(
-      runner ? "http://127.0.0.1:56321" : "http://127.0.0.1:57321",
-    );
+    const cfg = readDisposableStack(baseURL);
     async function createAccount(name: string): Promise<Account> {
       const account = {
         name,

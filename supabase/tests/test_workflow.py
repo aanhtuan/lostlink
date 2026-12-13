@@ -25,6 +25,8 @@ class FixtureIdentity(dict):
 ROOT = Path(__file__).resolve().parents[2]
 CFG = dotenv_values(os.getenv("LOSTLINK_TEST_ENV", str(ROOT / "services/ai/.env")))
 URL = CFG.get("SUPABASE_URL", "http://127.0.0.1:56321")
+API = CFG.get("API_URL", "http://127.0.0.1:8008")
+assert API in ("http://127.0.0.1:8008", "http://127.0.0.1:8096")
 KEY = CFG.get("SUPABASE_ANON_KEY", "")
 SERVICE = CFG.get("SUPABASE_SERVICE_ROLE_KEY", "")
 DB = CFG.get("DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:56322/postgres")
@@ -364,7 +366,6 @@ def test_media_limits_and_private_evidence(users):
     owner, a, b, _ = users
     found = report(owner)
     c = claim(a, found)
-    api = "http://127.0.0.1:8008"
     image = io.BytesIO()
     exif = Image.Exif()
     exif[270] = "private exif test"
@@ -372,7 +373,7 @@ def test_media_limits_and_private_evidence(users):
 
     def upload(user, fields):
         return httpx.post(
-            api + "/media",
+            API + "/media",
             headers={"Authorization": "Bearer " + user["token"]},
             data=fields,
             files={"file": ("test.jpg", image.getvalue(), "image/jpeg")},
@@ -387,9 +388,9 @@ def test_media_limits_and_private_evidence(users):
     result = upload(a, {"claim_id": c})
     assert result.is_success, result.text
     mid = result.json()["id"]
-    denied = httpx.get(api + "/media/" + mid, headers={"Authorization": "Bearer " + b["token"]})
+    denied = httpx.get(API + "/media/" + mid, headers={"Authorization": "Bearer " + b["token"]})
     assert denied.status_code == 404
-    allowed = httpx.get(api + "/media/" + mid, headers={"Authorization": "Bearer " + owner["token"]})
+    allowed = httpx.get(API + "/media/" + mid, headers={"Authorization": "Bearer " + owner["token"]})
     assert allowed.status_code == 200
     assert not Image.open(io.BytesIO(allowed.content)).getexif()
     assert read(b, "media", f"&claim_id=eq.{c}") == []
@@ -445,7 +446,7 @@ def test_meeting_retry_does_not_invalidate_handover(users):
 def test_live_pretrained_search(users):
     a = users[1]
     result = httpx.post(
-        "http://127.0.0.1:8008/search",
+        API + "/search",
         headers={"Authorization": "Bearer " + a["token"]},
         data={"text": "Ví màu nâu tại TP.HCM", "kind": "FOUND"},
         timeout=90,
@@ -460,7 +461,7 @@ def test_live_pretrained_search(users):
 def test_long_text_search_is_truncated_to_pretrained_context(users):
     a = users[1]
     result = httpx.post(
-        "http://127.0.0.1:8008/search",
+        API + "/search",
         headers={"Authorization": "Bearer " + a["token"]},
         data={"text": ("ví màu nâu tại trường học " * 100)[:3000], "kind": "FOUND"},
         timeout=90,

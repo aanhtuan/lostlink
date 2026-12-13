@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readDisposableStack } from "./disposable-stack";
 import { randomUUID } from "node:crypto";
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -11,15 +11,9 @@ test.skip(
 test("extract and edit a journey, then open one of the grouped found reports", async ({
   page,
   request,
+  baseURL,
 }) => {
-  const cfg = JSON.parse(
-    readFileSync(process.env.LOSTLINK_CONNECTION_STATUS!, "utf8"),
-  );
-  expect(cfg.API_URL).toBe(
-    process.env.GITHUB_ACTIONS === "true"
-      ? "http://127.0.0.1:56321"
-      : "http://127.0.0.1:57321",
-  );
+  const cfg = readDisposableStack(baseURL);
   const email = `journey-${randomUUID()}@example.test`;
   const password = randomUUID();
   const created = await request.post(`${cfg.API_URL}/auth/v1/admin/users`, {

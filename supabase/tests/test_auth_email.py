@@ -10,7 +10,7 @@ import httpx
 from test_workflow import KEY, URL, request
 
 MAIL_URL = os.getenv("LOSTLINK_TEST_MAIL_URL", "http://127.0.0.1:56324")
-assert MAIL_URL in ("http://127.0.0.1:56324", "http://127.0.0.1:57324")
+assert MAIL_URL in ("http://127.0.0.1:56324", "http://127.0.0.1:57324", "http://127.0.0.1:59324")
 
 
 def mail_link(email, subject):
