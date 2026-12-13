@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
+import { signInAdmin } from "./admin-sign-in";
 import { randomBytes, randomUUID } from "node:crypto";
 
 // Isolated synthetic identities; never suspend retained demo accounts.
@@ -179,7 +180,7 @@ test("admin can review a reported post, audit the decision and restore visibilit
       ordinary.getByRole("button", { name: "Tin bị báo cáo", exact: true }),
     ).toHaveCount(0);
 
-    await login(admin, demo.admin);
+    await signInAdmin(admin, demo.admin);
     await admin.goto("/admin");
     await admin
       .getByRole("button", { name: new RegExp(`^Mở hồ sơ: ${title},`) })
@@ -282,7 +283,7 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
   try {
     await login(holder, fixture.holder);
     await login(recipient, fixture.recipient);
-    await login(admin, demo.admin);
+    await signInAdmin(admin, demo.admin);
     await holder.goto(`/claim/${fixture.claimId}`);
     await recipient.goto(`/claim/${fixture.claimId}`);
     await expect(

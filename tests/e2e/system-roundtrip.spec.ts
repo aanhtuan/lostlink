@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
+import { signInAdmin } from "./admin-sign-in";
 import { randomBytes, randomUUID } from "node:crypto";
 
 // Privileged setup is restricted to disposable local Auth identities.
@@ -19,6 +20,7 @@ if (
     "http://127.0.0.1:56321",
     "http://localhost:56321",
     "http://127.0.0.1:57321",
+    "http://127.0.0.1:59321",
   ].includes(cfg.SUPABASE_URL)
 )
   throw new Error("Local LostLink tests only");
@@ -241,7 +243,7 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
     await test.step("Publish and link both reports using private ownership evidence", async () => {
       await login(holder, holderUser);
       await login(recipient, recipientUser);
-      await login(admin, demo.admin);
+      await signInAdmin(admin, demo.admin);
       const lostTitle = `Ví thất lạc vòng hệ thống ${tag}`;
       lostId = await publish(recipient, "LOST", lostTitle);
       foundId = await publish(

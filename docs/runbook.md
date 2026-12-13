@@ -18,6 +18,8 @@ Supabase riêng: API `http://127.0.0.1:56321`, PostgreSQL `56322`, hộp thư th
 
 Vai trò tài khoản chỉ gồm **Người dùng** và **Quản trị viên**. Mỗi người dùng có thể đăng cả tin mất lẫn tin nhặt. Các khóa `owner`/`claimant` trong tệp demo chỉ định nhân vật của kịch bản thử. Chạy lại `scripts/seed_demo.py` giữ nguyên thông tin đăng nhập và chỉ bỏ hậu tố vai trò ở những tên demo cũ khớp chính xác ID, email và tên mặc định; tên đã tùy chỉnh được giữ nguyên.
 
+Trên Web, mọi tài khoản dùng cùng màn hình đăng nhập `/auth`. Sau khi xác thực, ứng dụng đưa quản trị viên vào `/admin`, còn người dùng thường vào trang chủ. Người chưa đăng nhập mở `/admin` được đưa về màn hình đăng nhập chung. Quyền truy cập và thao tác quản trị vẫn được kiểm tra ở cơ sở dữ liệu.
+
 Theo yêu cầu, script cũng tạo/cập nhật `accound.md` ở gốc dự án, liệt kê email và mật khẩu của bốn tài khoản demo. Tệp chỉ dùng local, có quyền 0600 và nằm trong `.gitignore`; thông tin đăng nhập được lấy từ tệp demo hiện có, không tạo lại mật khẩu.
 
 Terminal dịch vụ:

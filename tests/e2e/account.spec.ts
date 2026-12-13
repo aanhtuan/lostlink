@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
+import { signInAdmin } from "./admin-sign-in";
 
 const users = JSON.parse(
   fs.readFileSync(
@@ -29,7 +30,7 @@ for (const [identity, name, isAdmin] of [
       .getByRole("button", { name: "Đăng nhập", exact: true })
       .last()
       .click();
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL(isAdmin ? "/admin" : "/");
     await page.goto("/account");
     await expect(
       page.getByRole("heading", { name, exact: true }),
@@ -108,22 +109,36 @@ for (const [identity, name, isAdmin] of [
   });
 }
 
+test("the shared sign-in routes administrators to the workspace and logs out to the same form", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/admin");
+  await expect(page).toHaveURL("/auth");
+  await signInAdmin(page, users.admin);
+  await expect(page.getByRole("button", { name: "Đăng tin" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Khám phá" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Mở tài khoản" })).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
+  await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  await expect(page).toHaveURL("/auth");
+  await expect(
+    page.getByRole("textbox", { name: "Email", exact: true }),
+  ).toBeVisible();
+  await page.goto("/admin");
+  await expect(page).toHaveURL("/auth");
+});
+
 test("admin dashboard routes to work queues and filters real account roles", async ({
   page,
 }) => {
-  await page.goto("/auth");
-  await page
-    .getByRole("textbox", { name: "Email", exact: true })
-    .fill(users.admin.email);
-  await page
-    .getByRole("textbox", { name: "Mật khẩu (ít nhất 8 ký tự)", exact: true })
-    .fill(users.admin.password);
-  await page
-    .getByRole("button", { name: "Đăng nhập", exact: true })
-    .last()
-    .click();
-  await expect(page).toHaveURL("/");
-  await page.goto("/admin");
+  await signInAdmin(page, users.admin);
 
   const overview = page.getByRole("heading", { name: "Tổng quan vận hành" });
   const overviewNav = page.getByRole("button", {
