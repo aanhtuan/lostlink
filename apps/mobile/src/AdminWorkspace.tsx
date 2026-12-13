@@ -44,6 +44,8 @@ type Abuse = {
   reason: string;
   created_at: string;
   decision_reason: string | null;
+  resolved: boolean;
+  resolved_at: string | null;
   report: Post | null;
 };
 type Profile = {
@@ -84,6 +86,11 @@ type PageLoader<T> = (offset: number, end: number) => Promise<T[]>;
 const pageSize = 15;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const postFields = "id,title,description,area,kind,status,hidden,owner_id";
+const caseFields = `id,report_id,claim_id,creator_id,reason,created_at,decision_reason,resolved,resolved_at,report:reports(${postFields})`;
+const caseKind = (row: Abuse) =>
+  row.claim_id === null ? "Tin bị báo cáo" : "Tranh chấp bàn giao";
+const caseTitle = (row: Abuse) => row.report?.title ?? caseKind(row);
+const reference = (id: string) => id.slice(0, 8).toUpperCase();
 const literalPattern = (term: string) =>
   `%${term.replace(/\*/g, "%").replace(/[\\%_]/g, "\\$&")}%`;
 
@@ -148,7 +155,11 @@ function Workspace() {
   const [returnAccount, setReturnAccount] = useState<Profile | null>(null);
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState("");
-  const [selectedCase, setSelectedCase] = useState<Abuse | null>(null);
+  const [selectedCase, setSelectedCase] = useState<string | null>(null);
+  function openCase(row: Abuse) {
+    setNotice("");
+    setSelectedCase(row.id);
+  }
   async function refresh() {
     setVersion((v) => v + 1);
   }
@@ -171,73 +182,67 @@ function Workspace() {
         }
         setSection(next);
       }}
-      refresh={() => {
-        setSelectedCase(null);
-        void refresh();
-      }}
+      refresh={refresh}
     >
-      {!!notice && (
+      {!!notice && !selectedCase && (
         <Card style={{ padding: space.md }}>
           <Text accessibilityRole="status" style={styles.text}>
             {notice}
           </Text>
         </Card>
       )}
-      {section === "overview" &&
-        (selectedCase ? (
-          <>
-            <View style={{ alignItems: "flex-start" }}>
-              <Button
-                title="Về tổng quan"
-                icon="arrowLeft"
-                secondary
-                onPress={() => setSelectedCase(null)}
-              />
-            </View>
-            <QueueCase
-              key={selectedCase.id}
-              row={selectedCase}
-              closed={false}
-              onChanged={async (message) => {
-                await changed(message);
-                setSelectedCase(null);
-              }}
-            />
-          </>
-        ) : (
-          <AdminOverview
-            version={version}
-            loadCounts={loadOverviewCount}
-            loadCases={loadOverviewCases}
-            loadActivity={loadOverviewActivity}
-            onOpenCase={setSelectedCase}
-            onOpenAudit={() => setSection("audit")}
-            onOpenQueue={(metric) => {
-              if (metric === "appeals") {
-                setDecisionAccount(null);
-                setAppealFilter("pending");
-                setSection("sanctions");
-              } else {
-                setQueue({ kind: metric ?? "all", status: "pending" });
-                setSection("queue");
-              }
-            }}
-          />
-        ))}
-      {section === "queue" && (
+      {selectedCase && (
+        <CaseDetail
+          key={selectedCase}
+          id={selectedCase}
+          version={version}
+          notice={notice}
+          backLabel={section === "overview" ? "Về tổng quan" : "Về hàng đợi"}
+          onBack={() => {
+            setSelectedCase(null);
+            setNotice("");
+          }}
+          onChanged={changed}
+        />
+      )}
+      {section === "overview" && !selectedCase && (
+        <AdminOverview
+          version={version}
+          loadCounts={loadOverviewCount}
+          loadCases={loadOverviewCases}
+          loadActivity={loadOverviewActivity}
+          onOpenCase={openCase}
+          onOpenAudit={() => setSection("audit")}
+          onOpenQueue={(metric) => {
+            if (metric === "appeals") {
+              setDecisionAccount(null);
+              setAppealFilter("pending");
+              setSection("sanctions");
+            } else {
+              setQueue({ kind: metric ?? "all", status: "pending" });
+              setSection("queue");
+            }
+          }}
+        />
+      )}
+      {section === "queue" && !selectedCase && (
         <Queue
           version={version}
-          onChanged={changed}
           kind={queue.kind}
           status={queue.status}
           onChange={setQueue}
+          onOpenCase={openCase}
         />
       )}
       {section === "posts" && <Posts version={version} onChanged={changed} />}
       {section === "sanctions" && (
         <Decisions
           version={version}
-          refresh={refresh}
+          onChanged={() =>
+            changed(
+              "Đã lưu kết quả xét lại. Có thể xem trong Tất cả quyết định.",
+            )
+          }
           filter={appealFilter}
           onFilterChange={setAppealFilter}
           account={decisionAccount}
@@ -357,11 +362,13 @@ type ListSection = { version: number; onChanged: Changed };
 
 function Queue({
   version,
-  onChanged,
   kind,
   status,
   onChange,
-}: ListSection & {
+  onOpenCase,
+}: {
+  version: number;
+  onOpenCase: (row: Abuse) => void;
   kind: QueueKind;
   status: string;
   onChange: (filter: { kind: QueueKind; status: string }) => void;
@@ -379,7 +386,8 @@ function Queue({
           Hàng đợi hồ sơ
         </Text>
         <Text style={styles.muted}>
-          Xem tin bị báo cáo và tranh chấp bàn giao theo trạng thái.
+          Chọn Xem hồ sơ để đọc báo cáo và ra quyết định. Khiếu nại về chế tài
+          nằm ở mục Chế tài và khiếu nại.
         </Text>
       </View>
       <Card style={{ padding: space.lg, gap: space.sm }}>
@@ -401,7 +409,7 @@ function Queue({
         />
       </Card>
       <Text style={styles.muted}>
-        {closed ? "Ngày tiếp nhận mới nhất trước" : "Hồ sơ chờ lâu nhất trước"}
+        {closed ? "Quyết định mới nhất trước" : "Hồ sơ chờ lâu nhất trước"}
       </Text>
       <List
         key={`${kind}-${status}`}
@@ -412,38 +420,209 @@ function Queue({
             ? "Chưa có hồ sơ đã xử lý trong nhóm này."
             : "Không có hồ sơ đang chờ trong nhóm này."
         }
-        render={(row) => (
-          <QueueCase row={row} closed={closed} onChanged={onChanged} />
-        )}
+        render={(row) => <QueueRow row={row} onOpen={() => onOpenCase(row)} />}
       />
     </>
   );
 }
 
-function QueueCase({
-  row,
-  closed,
+function QueueRow({ row, onOpen }: { row: Abuse; onOpen: () => void }) {
+  const styles = useStyles();
+  const { dateLocale } = useI18n();
+  return (
+    <View testID={`admin-queue-${row.id}`}>
+      <Card style={{ padding: space.lg, gap: space.sm }}>
+        <View style={styles.row}>
+          <Text style={styles.muted}>
+            {caseKind(row)} · #{reference(row.id)}
+          </Text>
+          <StatusBadge
+            label={row.resolved ? "Đã xử lý" : "Đang chờ"}
+            tone={row.resolved ? "neutral" : "amber"}
+            uppercase={false}
+          />
+        </View>
+        <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
+          {caseTitle(row)}
+        </Text>
+        <Text numberOfLines={2} style={styles.text}>
+          {row.reason}
+        </Text>
+        <Text style={styles.muted}>
+          {row.resolved_at ? "Đã xử lý lúc " : "Tiếp nhận lúc "}
+          {new Date(row.resolved_at ?? row.created_at).toLocaleString(
+            dateLocale,
+          )}
+        </Text>
+        <View style={{ alignItems: "flex-start" }}>
+          <Button
+            title="Xem hồ sơ"
+            accessibilityLabel={`Xem hồ sơ: ${caseTitle(row)}, mã ${reference(row.id)}`}
+            icon="arrowRight"
+            secondary
+            minHeight={44}
+            onPress={onOpen}
+          />
+        </View>
+      </Card>
+    </View>
+  );
+}
+
+function CaseDetail({
+  id,
+  version,
+  notice,
+  backLabel,
+  onBack,
   onChanged,
 }: {
-  row: Abuse;
-  closed: boolean;
+  id: string;
+  version: number;
+  notice: string;
+  backLabel: string;
+  onBack: () => void;
   onChanged: Changed;
 }) {
+  const styles = useStyles();
   const { dateLocale } = useI18n();
-  return row.claim_id === null ? (
-    <Complaint row={row} closed={closed} onChanged={onChanged} />
-  ) : (
-    <CaseRecord
-      caseId={row.id}
-      admin
-      summary={{
-        title: row.report?.title ?? "Hồ sơ bàn giao",
-        reason: row.reason,
-        details: `Tranh chấp bàn giao · ${closed ? "Đã xử lý" : "Đang chờ"} · #${row.id.slice(0, 8).toUpperCase()} · ${new Date(row.created_at).toLocaleString(dateLocale)}`,
-      }}
-      onChanged={() => onChanged("Đã lưu quyết định tranh chấp.")}
-    />
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<{
+    row: Abuse | null;
+    request: string;
+    error: string;
+  }>();
+  const request = `${version}:${retry}`;
+  const busy = result?.request !== request;
+  useEffect(() => {
+    let active = true;
+    void loadCase(id)
+      .then((row) => {
+        if (active)
+          setResult({
+            row,
+            request,
+            error: row ? "" : "Hồ sơ không còn hiển thị.",
+          });
+      })
+      .catch(() => {
+        if (active)
+          setResult((previous) => ({
+            row: previous?.row ?? null,
+            request,
+            error: "Chưa tải được hồ sơ. Vui lòng thử lại.",
+          }));
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, request]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const heading = document.getElementById("admin-case-title");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }, [id]);
+
+  const row = result?.row;
+  return (
+    <>
+      <View style={{ alignItems: "flex-start" }}>
+        <Button
+          title={backLabel}
+          icon="arrowLeft"
+          secondary
+          minHeight={44}
+          onPress={onBack}
+        />
+      </View>
+      <View style={{ gap: space.xs }}>
+        <Text
+          nativeID="admin-case-title"
+          accessibilityRole="header"
+          aria-level={2}
+          style={styles.h2}
+        >
+          Chi tiết hồ sơ
+        </Text>
+        {row && (
+          <View style={styles.row}>
+            <Text style={styles.muted}>
+              {caseKind(row)} · #{reference(id)}
+            </Text>
+            <StatusBadge
+              label={row.resolved ? "Đã xử lý" : "Đang chờ"}
+              tone={row.resolved ? "neutral" : "amber"}
+              uppercase={false}
+            />
+          </View>
+        )}
+        {row && (
+          <Text style={styles.muted}>
+            Tiếp nhận: {new Date(row.created_at).toLocaleString(dateLocale)}
+            {row.resolved_at
+              ? ` · Xử lý: ${new Date(row.resolved_at).toLocaleString(dateLocale)}`
+              : ""}
+          </Text>
+        )}
+      </View>
+      {!!notice && (
+        <Card style={{ padding: space.md }}>
+          <Text accessibilityRole="status" style={styles.text}>
+            {notice}
+          </Text>
+        </Card>
+      )}
+      {busy && (
+        <Text accessibilityRole="status" style={styles.muted}>
+          Đang cập nhật hồ sơ…
+        </Text>
+      )}
+      {!busy && result?.error && (
+        <View style={{ alignItems: "flex-start", gap: space.sm }}>
+          <ErrorText error={result.error} />
+          <Button
+            title="Thử tải lại"
+            secondary
+            onPress={() => setRetry((value) => value + 1)}
+          />
+        </View>
+      )}
+      {row &&
+        (row.claim_id === null ? (
+          <Complaint
+            row={row}
+            allowDecision={!busy && !result?.error}
+            onChanged={onChanged}
+          />
+        ) : (
+          <CaseRecord
+            caseId={id}
+            admin
+            autoOpen
+            title={caseTitle(row)}
+            onChanged={() =>
+              onChanged(
+                "Đã lưu quyết định tranh chấp. Hồ sơ nằm trong Đã xử lý.",
+              )
+            }
+          />
+        ))}
+    </>
   );
+}
+
+async function loadCase(id: string) {
+  const { data, error } = await supabase
+    .from("abuse_reports")
+    .select(caseFields)
+    .eq("id", id)
+    .maybeSingle<Abuse>();
+  if (error) throw error;
+  return data;
 }
 
 async function loadOverviewCount(metric: OverviewMetric) {
@@ -476,15 +655,16 @@ async function loadCases(
 ) {
   const query = supabase
     .from("abuse_reports")
-    .select(
-      `id,report_id,claim_id,creator_id,reason,created_at,decision_reason,report:reports(${postFields})`,
-    )
+    .select(caseFields)
     .eq("resolved", closed);
   if (kind === "disputes") query.not("claim_id", "is", null);
   else if (kind === "complaints") query.is("claim_id", null);
   return unwrap(
     await query
-      .order("created_at", { ascending: !closed })
+      .order(closed ? "resolved_at" : "created_at", {
+        ascending: !closed,
+        nullsFirst: false,
+      })
       .order("id")
       .range(start, end)
       .returns<Abuse[]>(),
@@ -519,38 +699,24 @@ function PostDetails({ post }: { post: Post }) {
 
 function Complaint({
   row,
-  closed,
+  allowDecision,
   onChanged,
 }: {
   row: Abuse;
-  closed: boolean;
+  allowDecision: boolean;
   onChanged: Changed;
 }) {
   const styles = useStyles();
   const { session } = useSession();
-  const { dateLocale } = useI18n();
   const conflict =
     row.creator_id === session?.user.id ||
     row.report?.owner_id === session?.user.id;
   return (
     <Card>
-      <View style={styles.row}>
-        <Text style={styles.muted}>
-          Tin bị báo cáo · #{row.id.slice(0, 8).toUpperCase()}
-        </Text>
-        <StatusBadge
-          label={closed ? "Đã xử lý" : "Đang chờ"}
-          tone={closed ? "neutral" : "amber"}
-          uppercase={false}
-        />
-      </View>
       {row.report && <PostDetails post={row.report} />}
       <Text style={styles.label}>Nội dung báo cáo</Text>
       <Text style={styles.text}>{row.reason}</Text>
-      <Text style={styles.muted}>
-        {new Date(row.created_at).toLocaleString(dateLocale)}
-      </Text>
-      {closed ? (
+      {row.resolved ? (
         <Text style={styles.text}>
           Lý do xử lý: {row.decision_reason || "Chưa có ghi chú."}
         </Text>
@@ -558,7 +724,7 @@ function Complaint({
         <Text style={styles.muted}>
           Cần quản trị viên khác xử lý vì tài khoản của bạn có liên quan.
         </Text>
-      ) : (
+      ) : allowDecision ? (
         <ModerationAction
           target={row.id}
           name={row.report?.title ?? "Tin bị báo cáo"}
@@ -567,9 +733,13 @@ function Complaint({
               ? ["resolve_abuse", "resolve_abuse_hide"]
               : ["resolve_abuse"]
           }
-          onChanged={onChanged}
+          onChanged={() =>
+            onChanged(
+              "Đã lưu quyết định về tin đăng. Hồ sơ nằm trong Đã xử lý.",
+            )
+          }
         />
-      )}
+      ) : null}
     </Card>
   );
 }
@@ -758,7 +928,7 @@ function Posts({ version, onChanged }: ListSection) {
 
 function Decisions({
   version,
-  refresh,
+  onChanged,
   filter,
   onFilterChange,
   account,
@@ -766,7 +936,7 @@ function Decisions({
   onReturnAccount,
 }: {
   version: number;
-  refresh: () => Promise<void>;
+  onChanged: () => Promise<void>;
   filter: string;
   onFilterChange: (value: string) => void;
   account: Profile | null;
@@ -798,6 +968,10 @@ function Decisions({
     <>
       <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
         Quyết định và khiếu nại tài khoản
+      </Text>
+      <Text style={styles.muted}>
+        Xem quyết định đã ban hành hoặc lọc Khiếu nại chờ xét để xử lý yêu cầu
+        xem lại.
       </Text>
       {account && (
         <Card style={{ padding: space.md }}>
@@ -837,7 +1011,7 @@ function Decisions({
           <SanctionReview
             sanction={row}
             accountName={row.user?.display_name || row.user_id}
-            onChanged={refresh}
+            onChanged={onChanged}
           />
         )}
       />

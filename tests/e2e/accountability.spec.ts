@@ -149,10 +149,6 @@ test("admin can review a reported post, audit the decision and restore visibilit
     p_area: "Đà Nẵng",
     p_occurred_at: new Date().toISOString(),
   });
-  await rpc(reporter.token, "report_abuse", {
-    p_report_id: post,
-    p_reason: reason,
-  });
   const ordinary = await browser.newPage();
   const admin = await browser.newPage({
     viewport: { width: 1280, height: 1200 },
@@ -170,6 +166,16 @@ test("admin can review a reported post, audit the decision and restore visibilit
   });
   try {
     await login(ordinary, reporter);
+    await ordinary.goto(`/report/${post}`);
+    await ordinary
+      .getByRole("textbox", { name: "Lý do báo cáo", exact: true })
+      .fill(reason);
+    await ordinary
+      .getByRole("button", { name: "Gửi quản trị viên", exact: true })
+      .click();
+    await expect(
+      ordinary.getByText("Đã gửi báo cáo cho quản trị viên.", { exact: true }),
+    ).toBeVisible();
     await ordinary.goto("/admin");
     await expect(
       ordinary.getByText("Tài khoản của bạn không có quyền quản trị", {
@@ -195,36 +201,80 @@ test("admin can review a reported post, audit the decision and restore visibilit
     await expect(
       admin.getByRole("button", { name: "Tất cả hồ sơ", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
-    await expect(admin.getByText(reason, { exact: true })).toBeVisible();
+    await expect(
+      admin.getByRole("heading", { name: "Hàng đợi hồ sơ" }),
+    ).toBeVisible();
+    const queueRow = admin.getByRole("button", {
+      name: new RegExp(`^Xem hồ sơ: ${title},`),
+    });
+    await expect(queueRow).toBeVisible();
+    await expect(
+      admin.getByRole("button", {
+        name: "Ẩn tin và đóng báo cáo",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await admin.screenshot({ path: "artifacts/admin-queue-mvp.png" });
     await admin.getByRole("button", { name: "Tổng quan", exact: true }).click();
     await admin
       .getByRole("button", { name: "Xem tin bị báo cáo", exact: true })
       .click();
-    const complaint = admin.getByText(reason, { exact: true }).locator("..");
-    await complaint
+    await queueRow.click();
+    const details = admin.getByRole("heading", {
+      name: "Chi tiết hồ sơ",
+      exact: true,
+    });
+    await expect(details).toBeFocused();
+    await expect(admin.getByText(reason, { exact: true })).toBeVisible();
+    await admin
       .getByRole("button", { name: "Ẩn tin và đóng báo cáo", exact: true })
       .click();
-    const confirm = complaint.getByRole("button", {
+    const confirm = admin.getByRole("button", {
       name: "Xác nhận thao tác",
       exact: true,
     });
     await expect(confirm).toBeDisabled();
-    await complaint
+    await admin
       .getByRole("textbox", { name: "Lý do xử lý", exact: true })
       .fill(decision);
-    await admin
-      .getByRole("heading", { name: "Quản trị LostLink", exact: true })
-      .scrollIntoViewIfNeeded();
     await admin.screenshot({
       path: "artifacts/admin-review.png",
       fullPage: true,
     });
     await confirm.click();
-    await expect(complaint).toHaveCount(0);
-    await admin.getByRole("button", { name: "Đã xử lý", exact: true }).click();
     await expect(
-      complaint.getByText(`Lý do xử lý: ${decision}`, { exact: true }),
+      admin
+        .getByRole("status")
+        .filter({ hasText: /Đã lưu quyết định về tin đăng/ }),
     ).toBeVisible();
+    await expect(
+      admin.getByText(`Lý do xử lý: ${decision}`, { exact: true }),
+    ).toBeVisible();
+    await expect(admin.getByText("Đã ẩn", { exact: true })).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+
+    await admin
+      .getByRole("button", { name: "Về hàng đợi", exact: true })
+      .click();
+    await expect(admin.getByText("Hồ sơ chờ lâu nhất trước")).toBeVisible();
+    await expect(admin.getByText("Đang tải…", { exact: true })).toHaveCount(0);
+    await expect(queueRow).toHaveCount(0);
+    await admin.getByRole("button", { name: "Đã xử lý", exact: true }).click();
+    await queueRow.click();
+    await expect(
+      admin.getByText(`Lý do xử lý: ${decision}`, { exact: true }),
+    ).toBeVisible();
+    const publicPost = await fetch(
+      cfg.SUPABASE_URL + `/rest/v1/reports?select=id&id=eq.${post}`,
+      {
+        headers: {
+          apikey: cfg.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${reporter.token}`,
+        },
+      },
+    );
+    expect(publicPost.ok).toBeTruthy();
+    expect(await publicPost.json()).toEqual([]);
     await admin.getByRole("button", { name: "Nhật ký", exact: true }).click();
     await expect(admin.getByText(decision, { exact: true })).toHaveCount(2);
 
@@ -356,10 +406,11 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
     await admin
       .getByRole("button", { name: "Xem tranh chấp bàn giao", exact: true })
       .click();
-    const adminCase = admin.getByTestId(`case-${caseId}`);
-    await adminCase
-      .getByRole("button", { name: "Mở hồ sơ và giải trình", exact: true })
+    await admin
+      .getByTestId(`admin-queue-${caseId}`)
+      .getByRole("button", { name: /^Xem hồ sơ:/ })
       .click();
+    const adminCase = admin.getByTestId(`case-${caseId}`);
     await expect(
       adminCase.getByText("Tôi đến điểm hẹn nhưng chưa được nhận lại đồ vật.", {
         exact: false,
@@ -420,6 +471,26 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
     await adminCase
       .getByRole("button", { name: "Lưu quyết định đã xem xét", exact: true })
       .click();
+    await expect(
+      admin
+        .getByRole("status")
+        .filter({ hasText: /Đã lưu quyết định tranh chấp/ }),
+    ).toBeVisible();
+    await expect(
+      adminCase.getByText("Đã có quyết định", { exact: true }),
+    ).toBeVisible();
+    await admin
+      .getByRole("button", { name: "Về hàng đợi", exact: true })
+      .click();
+    await expect(admin.getByTestId(`admin-queue-${caseId}`)).toHaveCount(0);
+    await admin.getByRole("button", { name: "Đã xử lý", exact: true }).click();
+    await admin
+      .getByTestId(`admin-queue-${caseId}`)
+      .getByRole("button", { name: /^Xem hồ sơ:/ })
+      .click();
+    await expect(
+      adminCase.getByText("Đã có quyết định", { exact: true }),
+    ).toBeVisible();
     await expect
       .poll(
         async () =>

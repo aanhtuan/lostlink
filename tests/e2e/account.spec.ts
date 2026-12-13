@@ -150,9 +150,7 @@ test("admin dashboard routes to work queues and filters real account roles", asy
     page.getByRole("heading", { name: "Hoạt động gần đây" }),
   ).toBeVisible();
   await expect(
-    page
-      .getByRole("status", { name: "" })
-      .filter({ hasText: /hồ sơ đang chờ/ }),
+    page.getByRole("status", { name: "" }).filter({ hasText: /việc đang chờ/ }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Mở nhật ký quản trị" }).click();
   await expect(

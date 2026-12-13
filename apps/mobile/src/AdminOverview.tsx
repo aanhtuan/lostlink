@@ -5,9 +5,24 @@ import { font, radius, space, useTheme } from "./theme";
 import { Card, useI18n, useStyles } from "./ui";
 
 const metrics = [
-  { key: "disputes", label: "Tranh chấp bàn giao", icon: "handshake" },
-  { key: "complaints", label: "Tin bị báo cáo", icon: "documents" },
-  { key: "appeals", label: "Khiếu nại", icon: "shield" },
+  {
+    key: "disputes",
+    label: "Tranh chấp bàn giao",
+    icon: "handshake",
+    detail: "Đối chiếu lịch hẹn và giải trình",
+  },
+  {
+    key: "complaints",
+    label: "Tin bị báo cáo",
+    icon: "documents",
+    detail: "Xem xét giữ nguyên hoặc ẩn tin",
+  },
+  {
+    key: "appeals",
+    label: "Khiếu nại",
+    icon: "shield",
+    detail: "Xét lại chế tài đã ban hành",
+  },
 ] as const;
 export type OverviewMetric = (typeof metrics)[number]["key"];
 
@@ -110,7 +125,7 @@ export function AdminOverview<T extends PendingCase>({
           Tổng quan vận hành
         </Text>
         <Text style={styles.muted}>
-          Mở hồ sơ chờ lâu nhất hoặc chọn nhóm công việc để xử lý.
+          Chọn một nhóm để lọc hàng đợi, hoặc mở ngay một hồ sơ cụ thể bên dưới.
         </Text>
       </View>
 
@@ -128,11 +143,9 @@ export function AdminOverview<T extends PendingCase>({
         >
           <View style={{ gap: space.xs, flexShrink: 1 }}>
             <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
-              Việc cần xử lý
+              Việc đang chờ theo nhóm
             </Text>
-            <Text style={styles.muted}>
-              Tin bị báo cáo, tranh chấp và khiếu nại
-            </Text>
+            <Text style={styles.muted}>Chọn nhóm để xem danh sách đầy đủ</Text>
           </View>
           <Text
             accessibilityRole="status"
@@ -142,11 +155,11 @@ export function AdminOverview<T extends PendingCase>({
               ? "Đang cập nhật…"
               : total === undefined
                 ? "Chưa có đủ số liệu"
-                : `${total.toLocaleString(dateLocale)} hồ sơ đang chờ`}
+                : `${total.toLocaleString(dateLocale)} việc đang chờ`}
           </Text>
         </View>
         <View style={{ flexDirection: compact ? "column" : "row" }}>
-          {metrics.map(({ key, label, icon }, index) => {
+          {metrics.map(({ key, label, icon, detail }, index) => {
             const count = counts?.[index];
             return (
               <View
@@ -167,6 +180,7 @@ export function AdminOverview<T extends PendingCase>({
                   <Glyph icon={icon} pending={count != null && count > 0} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.label}>{label}</Text>
+                    <Text style={styles.muted}>{detail}</Text>
                     <Text
                       nativeID={`admin-metric-${key}`}
                       style={{
@@ -180,7 +194,7 @@ export function AdminOverview<T extends PendingCase>({
                           ? "Không tải được số lượng"
                           : count === undefined
                             ? "Đang tải số lượng"
-                            : `${count} hồ sơ đang chờ`
+                            : `${count} việc đang chờ`
                       }
                     >
                       {count?.toLocaleString(dateLocale) ?? "—"}
@@ -201,8 +215,8 @@ export function AdminOverview<T extends PendingCase>({
         }}
       >
         <OverviewPanel
-          title="Hồ sơ cần xử lý"
-          description="Tranh chấp và tin bị báo cáo · Cũ nhất trước"
+          title="Hồ sơ chờ lâu nhất"
+          description="Tối đa 4 tranh chấp hoặc tin bị báo cáo, xếp từ cũ đến mới."
           link="Mở hàng đợi hồ sơ"
           onOpen={() => onOpenQueue()}
           flex={sideBySide ? 1.2 : undefined}

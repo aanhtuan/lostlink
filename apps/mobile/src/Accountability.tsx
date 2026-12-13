@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
 import { rpc } from "./client";
@@ -75,17 +75,40 @@ const eventName: { [key: string]: string } = {
 export function CaseRecord({
   caseId,
   admin = false,
-  summary,
+  title,
+  autoOpen = false,
   onChanged,
 }: {
   caseId: string;
   admin?: boolean;
-  summary?: { title: string; reason: string; details: string };
+  title?: string;
+  autoOpen?: boolean;
   onChanged?: () => Promise<void>;
 }) {
   const { session } = useSession();
   const styles = useStyles();
   const [record, setRecord] = useState<Record | null>(null);
+  const [initial, setInitial] = useState<"loading" | "error" | "done">(
+    autoOpen ? "loading" : "done",
+  );
+  useEffect(() => {
+    if (!autoOpen) return;
+    let active = true;
+    void rpc<Record>("case_record", { p_case_id: caseId }).then(
+      (value) => {
+        if (active) {
+          setRecord(value);
+          setInitial("done");
+        }
+      },
+      () => {
+        if (active) setInitial("error");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [autoOpen, caseId]);
   const [statement, setStatement] = useState("");
   const [findings, setFindings] = useState("");
   const [reason, setReason] = useState("");
@@ -98,24 +121,45 @@ export function CaseRecord({
   const a = useAction();
   async function load() {
     setRecord(await rpc<Record>("case_record", { p_case_id: caseId }));
+    setInitial("done");
   }
   const party = record?.participants.some((p) => p.id === session?.user.id);
   return (
     <View testID={`case-${caseId}`}>
       <Card>
         <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
-          {summary?.title ?? "Hồ sơ bàn giao"}
+          {title ?? "Hồ sơ bàn giao"}
         </Text>
-        {summary && <Text style={styles.muted}>{summary.details}</Text>}
-        {summary && !record && <Text style={styles.text}>{summary.reason}</Text>}
-        <Button
-          title={record ? "Làm mới hồ sơ" : "Mở hồ sơ và giải trình"}
-          secondary
-          disabled={a.busy}
-          onPress={() => a.run(load)}
-        />
+        {initial === "loading" ? (
+          <Text accessibilityRole="status" style={styles.muted}>
+            Đang tải lịch hẹn và giải trình…
+          </Text>
+        ) : (
+          <>
+            {initial === "error" && (
+              <ErrorText error="Chưa tải được lịch hẹn và giải trình." />
+            )}
+            <View style={{ alignItems: "flex-start" }}>
+              <Button
+                title={
+                  record
+                    ? "Làm mới hồ sơ"
+                    : autoOpen
+                      ? "Thử tải lại hồ sơ"
+                      : "Mở hồ sơ và giải trình"
+                }
+                secondary
+                disabled={a.busy}
+                onPress={() => a.run(load)}
+              />
+            </View>
+          </>
+        )}
         {record && (
           <>
+            {autoOpen && (
+              <Text style={styles.label}>Báo cáo và thông tin đối chiếu</Text>
+            )}
             <Text style={styles.text}>{record.case.reason}</Text>
             <Text style={styles.muted}>
               {record.case.resolved
@@ -201,6 +245,17 @@ export function CaseRecord({
             )}
             {admin && !party && !record.case.resolved && (
               <>
+                <Text
+                  accessibilityRole="header"
+                  aria-level={4}
+                  style={styles.h2}
+                >
+                  Ra quyết định
+                </Text>
+                <Text style={styles.muted}>
+                  Đối chiếu thông tin ở trên, chọn cách xử lý và xem lại trước
+                  khi lưu.
+                </Text>
                 <Field
                   label="Căn cứ đã xác minh"
                   value={findings}
@@ -323,8 +378,21 @@ export function CaseRecord({
                           setNotice(
                             "Đã lưu quyết định và thông báo cho hai bên.",
                           );
-                          await load();
+                          setRecord(
+                            (previous) =>
+                              previous && {
+                                ...previous,
+                                case: {
+                                  ...previous.case,
+                                  resolved: true,
+                                  resolution,
+                                  findings: findings.trim(),
+                                  decision_reason: reason.trim(),
+                                },
+                              },
+                          );
                           await onChanged?.();
+                          await load();
                         })
                       }
                     />

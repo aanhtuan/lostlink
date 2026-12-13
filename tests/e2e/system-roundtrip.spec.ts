@@ -392,10 +392,11 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
       await admin
         .getByRole("button", { name: "Xem tranh chấp bàn giao", exact: true })
         .click();
-      const record = admin.getByTestId(`case-${caseId}`);
-      await record
-        .getByRole("button", { name: "Mở hồ sơ và giải trình", exact: true })
+      await admin
+        .getByTestId(`admin-queue-${caseId}`)
+        .getByRole("button", { name: /^Xem hồ sơ:/ })
         .click();
+      const record = admin.getByTestId(`case-${caseId}`);
       await expect(
         record.getByText(recipientStatement, { exact: false }),
       ).toBeVisible();
@@ -536,6 +537,9 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
       await sanction
         .getByRole("button", { name: "Xác nhận kết quả xét lại", exact: true })
         .click();
+      await expect(
+        admin.getByRole("status").filter({ hasText: /Đã lưu kết quả xét lại/ }),
+      ).toBeVisible();
       await expect(sanction).toHaveCount(0);
       await holder
         .getByRole("button", { name: "Làm mới hồ sơ tài khoản", exact: true })
