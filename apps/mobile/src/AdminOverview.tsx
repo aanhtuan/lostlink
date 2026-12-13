@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { CaseActivityChart, PendingBreakdown } from "./AdminCaseCharts";
 import { Icon, type IconName } from "./icons";
 import { font, radius, space, useTheme } from "./theme";
 import { Card, useI18n, useStyles } from "./ui";
@@ -121,91 +122,85 @@ export function AdminOverview<T extends PendingCase>({
   return (
     <>
       <View style={{ gap: space.xs }}>
+        <Text style={[styles.label, { color: colors.emerald }]}>
+          ĐIỀU HÀNH · LOSTLINK
+        </Text>
         <Text accessibilityRole="header" aria-level={2} style={styles.title}>
           Tổng quan vận hành
         </Text>
         <Text style={styles.muted}>
-          Chọn một nhóm để lọc hàng đợi, hoặc mở ngay một hồ sơ cụ thể bên dưới.
+          Theo dõi hồ sơ và mở ngay những việc cần xử lý.
         </Text>
       </View>
 
-      <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
-        <View
-          style={{
-            padding: space.lg,
-            borderBottomWidth: 1,
-            borderColor: colors.line,
-            gap: space.md,
-            flexDirection: compact ? "column" : "row",
-            justifyContent: "space-between",
-            alignItems: compact ? "flex-start" : "center",
-          }}
-        >
-          <View style={{ gap: space.xs, flexShrink: 1 }}>
-            <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
-              Việc đang chờ theo nhóm
+      <View
+        style={{ flexDirection: compact ? "column" : "row", gap: space.md }}
+      >
+        {metrics.map(({ key, label, icon, detail }, index) => {
+          const count = counts?.[index];
+          const quantity = (
+            <Text
+              nativeID={`admin-metric-${key}`}
+              style={{
+                fontFamily: font.mono,
+                color: colors.ink,
+                fontSize: compact ? 20 : 28,
+                lineHeight: compact ? 26 : 34,
+              }}
+              accessibilityLabel={
+                count === null
+                  ? "Không tải được số lượng"
+                  : count === undefined
+                    ? "Đang tải số lượng"
+                    : `${count} việc đang chờ`
+              }
+            >
+              {count?.toLocaleString(dateLocale) ?? "—"}
             </Text>
-            <Text style={styles.muted}>Chọn nhóm để xem danh sách đầy đủ</Text>
-          </View>
-          <Text
-            accessibilityRole="status"
-            style={[styles.label, { color: colors.ink }]}
-          >
-            {!snapshot
-              ? "Đang cập nhật…"
-              : total === undefined
-                ? "Chưa có đủ số liệu"
-                : `${total.toLocaleString(dateLocale)} việc đang chờ`}
-          </Text>
-        </View>
-        <View style={{ flexDirection: compact ? "column" : "row" }}>
-          {metrics.map(({ key, label, icon, detail }, index) => {
-            const count = counts?.[index];
-            return (
-              <View
-                key={key}
-                style={{
-                  flex: compact ? undefined : 1,
-                  minWidth: 0,
-                  borderColor: colors.line,
-                  borderTopWidth: compact && index > 0 ? 1 : 0,
-                  borderLeftWidth: !compact && index > 0 ? 1 : 0,
-                }}
+          );
+          return (
+            <Card
+              key={key}
+              style={{
+                flex: compact ? undefined : 1,
+                minWidth: 0,
+                padding: 0,
+                gap: 0,
+                overflow: "hidden",
+              }}
+            >
+              <OverviewLink
+                label={`Xem ${label.toLocaleLowerCase("vi-VN")}`}
+                onPress={() => onOpenQueue(key)}
+                descriptionId={`admin-metric-${key}`}
               >
-                <OverviewLink
-                  label={`Xem ${label.toLocaleLowerCase("vi-VN")}`}
-                  onPress={() => onOpenQueue(key)}
-                  descriptionId={`admin-metric-${key}`}
-                >
-                  <Glyph icon={icon} pending={count != null && count > 0} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.label}>{label}</Text>
-                    <Text style={styles.muted}>{detail}</Text>
-                    <Text
-                      nativeID={`admin-metric-${key}`}
-                      style={{
-                        fontFamily: font.mono,
-                        color: colors.ink,
-                        fontSize: 19,
-                        lineHeight: 26,
-                      }}
-                      accessibilityLabel={
-                        count === null
-                          ? "Không tải được số lượng"
-                          : count === undefined
-                            ? "Đang tải số lượng"
-                            : `${count} việc đang chờ`
-                      }
-                    >
-                      {count?.toLocaleString(dateLocale) ?? "—"}
-                    </Text>
-                  </View>
-                </OverviewLink>
-              </View>
-            );
-          })}
-        </View>
-      </Card>
+                <Glyph icon={icon} pending={count != null && count > 0} />
+                <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
+                  <Text style={styles.label}>{label}</Text>
+                  {!compact && quantity}
+                  {!compact && <Text style={styles.muted}>{detail}</Text>}
+                </View>
+                {compact && quantity}
+              </OverviewLink>
+            </Card>
+          );
+        })}
+      </View>
+
+      <View
+        style={{ flexDirection: sideBySide ? "row" : "column", gap: space.lg }}
+      >
+        <CaseActivityChart
+          version={version}
+          flex={sideBySide ? 1.9 : undefined}
+        />
+        <PendingBreakdown
+          counts={counts}
+          labels={metrics.map(({ label }) => label)}
+          total={total}
+          flex={sideBySide ? 1 : undefined}
+        />
+      </View>
 
       <View
         style={{

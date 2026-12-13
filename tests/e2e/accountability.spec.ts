@@ -284,7 +284,18 @@ test("admin can review a reported post, audit the decision and restore visibilit
       .fill(title);
     await admin.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
     await admin.getByRole("button", { name: "Đã ẩn", exact: true }).click();
-    const result = admin.getByText(title, { exact: true }).locator("..");
+    const result = admin.getByTestId("admin-post-row").filter({
+      has: admin.getByText(title, { exact: true }),
+    });
+    await admin.getByRole("button", { name: "Báo mất", exact: true }).click();
+    await expect(
+      admin.getByText("Không tìm thấy tin. Thử đổi từ khóa hoặc bộ lọc."),
+    ).toBeVisible();
+    await admin.getByRole("button", { name: "Nhặt được", exact: true }).click();
+    await expect(result).toBeVisible();
+    await expect(
+      result.getByRole("textbox", { name: "Lý do xử lý", exact: true }),
+    ).toHaveCount(0);
     await result
       .getByRole("button", { name: "Hiện lại tin", exact: true })
       .click();
@@ -871,6 +882,31 @@ test("admin waits for both parties and closes without asserting delivery", async
     ).toBeVisible();
     await expect(
       recipient.getByText("Đã giao trả", { exact: true }),
+    ).toHaveCount(0);
+    const found = await fetch(
+      cfg.SUPABASE_URL + `/rest/v1/reports?select=title&id=eq.${fixture.found}`,
+      {
+        headers: {
+          apikey: cfg.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${fixture.holder.token}`,
+        },
+      },
+    );
+    expect(found.ok).toBeTruthy();
+    const [{ title }] = await found.json();
+    await admin.getByRole("button", { name: "Mở mục quản trị" }).click();
+    await admin.getByRole("button", { name: "Tin đăng", exact: true }).click();
+    const moderatedPost = admin.getByTestId("admin-post-row").filter({
+      has: admin.getByRole("link", {
+        name: `Xem chi tiết: ${title}`,
+        exact: true,
+      }),
+    });
+    await expect(
+      moderatedPost.getByText("Tin đã đóng", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      moderatedPost.getByText("Đã giao trả", { exact: true }),
     ).toHaveCount(0);
     await login(holder, fixture.holder);
     await holder

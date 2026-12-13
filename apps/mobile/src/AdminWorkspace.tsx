@@ -11,7 +11,7 @@ import { AdminAccountDetails } from "./AdminAccountDetails";
 import { Icon } from "./icons";
 import { font, radius, space, useTheme } from "./theme";
 import { CaseRecord, SanctionReview, type Sanction } from "./Accountability";
-import { rpc, states, supabase, unwrap, type Report } from "./client";
+import { reportStatusKey, rpc, supabase, unwrap, type Report } from "./client";
 import { useSession } from "./session";
 import {
   Button,
@@ -34,6 +34,7 @@ type Post = Pick<
   | "kind"
   | "status"
   | "hidden"
+  | "return_unverified"
   | "owner_id"
 >;
 type Abuse = {
@@ -85,7 +86,8 @@ const auditLabels: Record<string, string> = {
 type PageLoader<T> = (offset: number, end: number) => Promise<T[]>;
 const pageSize = 15;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const postFields = "id,title,description,area,kind,status,hidden,owner_id";
+const postFields =
+  "id,title,description,area,kind,status,hidden,return_unverified,owner_id";
 const caseFields = `id,report_id,claim_id,creator_id,reason,created_at,decision_reason,resolved,resolved_at,report:reports(${postFields})`;
 const caseKind = (row: Abuse) =>
   row.claim_id === null ? "Tin bị báo cáo" : "Tranh chấp bàn giao";
@@ -276,11 +278,13 @@ function List<T extends { id: string | number }>({
   version,
   empty,
   render,
+  flush = false,
 }: {
   load: PageLoader<T>;
   version: number;
   empty: string;
   render: (row: T) => ReactNode;
+  flush?: boolean;
 }) {
   const styles = useStyles();
   const [page, setPage] = useState(0);
@@ -313,9 +317,12 @@ function List<T extends { id: string | number }>({
   }, [load, page, request]);
 
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: flush ? 0 : 12 }}>
       {busy && (
-        <Text accessibilityRole="status" style={styles.muted}>
+        <Text
+          accessibilityRole="status"
+          style={[styles.muted, flush && { padding: space.lg }]}
+        >
           Đang tải…
         </Text>
       )}
@@ -330,14 +337,16 @@ function List<T extends { id: string | number }>({
         </>
       )}
       {!busy && !result.error && !result.rows.length && (
-        <Text style={styles.muted}>{empty}</Text>
+        <Text style={[styles.muted, flush && { padding: space.lg }]}>
+          {empty}
+        </Text>
       )}
       {!busy &&
         result.rows
           .slice(0, pageSize)
           .map((row) => <View key={row.id}>{render(row)}</View>)}
       {(page > 0 || (result?.rows.length ?? 0) > pageSize) && (
-        <View style={styles.row}>
+        <View style={[styles.row, flush && { padding: space.lg }]}>
           <Button
             title="Trang trước"
             secondary
@@ -673,6 +682,7 @@ async function loadCases(
 
 function PostDetails({ post }: { post: Post }) {
   const styles = useStyles();
+  const { stateLabel } = useI18n();
   return (
     <>
       <View style={styles.row}>
@@ -682,7 +692,8 @@ function PostDetails({ post }: { post: Post }) {
           tone={post.hidden ? "amber" : "neutral"}
         />
         <Text style={styles.muted}>
-          {states[post.status]} · {post.area}
+          {stateLabel(reportStatusKey(post.status, post.return_unverified))} ·{" "}
+          {post.area}
         </Text>
       </View>
       <Text style={styles.h2}>{post.title}</Text>
@@ -749,33 +760,39 @@ function ModerationAction({
   name,
   actions,
   onChanged,
+  renderActions,
 }: {
   target: string;
   name: string;
   actions: Action[];
   onChanged: Changed;
+  renderActions?: (actions: ReactNode) => ReactNode;
 }) {
   const styles = useStyles();
   const [choice, setChoice] = useState<Action | null>(null);
   const [note, setNote] = useState("");
   const a = useAction();
+  const buttons = (
+    <View style={styles.row}>
+      {actions.map((action) => (
+        <Button
+          key={action}
+          title={labels[action]}
+          secondary
+          expanded={choice === action}
+          disabled={a.busy}
+          onPress={() => {
+            setChoice(action);
+            setNote("");
+            a.setError("");
+          }}
+        />
+      ))}
+    </View>
+  );
   return (
     <>
-      <View style={styles.row}>
-        {actions.map((action) => (
-          <Button
-            key={action}
-            title={labels[action]}
-            secondary
-            disabled={a.busy}
-            onPress={() => {
-              setChoice(action);
-              setNote("");
-              a.setError("");
-            }}
-          />
-        ))}
-      </View>
+      {renderActions ? renderActions(buttons) : buttons}
       {choice && actions.includes(choice) && (
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>
@@ -826,27 +843,37 @@ function Search({
   label,
   placeholder,
   initialTerm = "",
+  inline = false,
   onSearch,
 }: {
   label: string;
   placeholder: string;
   initialTerm?: string;
+  inline?: boolean;
   onSearch: (term: string) => void;
 }) {
   const styles = useStyles();
   const [draft, setDraft] = useState(initialTerm);
   const search = () => onSearch(draft.trim());
   return (
-    <>
-      <Field
-        label={label}
-        placeholder={placeholder}
-        value={draft}
-        onChangeText={setDraft}
-        onSubmitEditing={search}
-        returnKeyType="search"
-        maxLength={120}
-      />
+    <View
+      style={{
+        gap: space.sm,
+        flexDirection: inline ? "row" : "column",
+        alignItems: inline ? "flex-end" : "stretch",
+      }}
+    >
+      <View style={{ flex: inline ? 1 : undefined, minWidth: 0 }}>
+        <Field
+          label={label}
+          placeholder={placeholder}
+          value={draft}
+          onChangeText={setDraft}
+          onSubmitEditing={search}
+          returnKeyType="search"
+          maxLength={120}
+        />
+      </View>
       <View style={styles.row}>
         <Button title="Tìm kiếm" icon="search" onPress={search} />
         {!!draft && (
@@ -860,69 +887,230 @@ function Search({
           />
         )}
       </View>
-    </>
+    </View>
   );
 }
 
+const postColumns = { title: 2.4, kind: 1, status: 1.5, actions: 1.45 };
+
 function Posts({ version, onChanged }: ListSection) {
   const styles = useStyles();
+  const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const table = width >= 1020;
   const [term, setTerm] = useState("");
   const [visibility, setVisibility] = useState("all");
-  const load = useCallback<PageLoader<Post>>(
+  const [kind, setKind] = useState("all");
+  const load = useCallback<PageLoader<PostSummary>>(
     async (start, end) => {
-      const query = supabase.from("reports").select(postFields);
+      const query = supabase
+        .from("reports")
+        .select("id,title,area,kind,status,hidden,return_unverified");
       if (term) query.ilike("title", literalPattern(term));
       if (visibility !== "all") query.eq("hidden", visibility === "hidden");
+      if (kind !== "all") query.eq("kind", kind);
       return unwrap(
         await query
           .order("created_at", { ascending: false })
           .order("id")
           .range(start, end)
-          .returns<Post[]>(),
+          .returns<PostSummary[]>(),
       );
     },
-    [term, visibility],
+    [term, visibility, kind],
   );
   return (
     <>
-      <Card>
-        <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
+      <View style={{ gap: space.xs }}>
+        <Text style={[styles.label, { color: colors.emerald }]}>
+          NỘI DUNG · LOSTLINK
+        </Text>
+        <Text accessibilityRole="header" aria-level={2} style={styles.title}>
           Kiểm duyệt tin đăng
         </Text>
+        <Text style={styles.muted}>
+          Tìm tin, kiểm tra trạng thái và quản lý hiển thị.
+        </Text>
+      </View>
+      <Card style={{ padding: space.lg, gap: space.md }}>
         <Search
           label="Tên tin đăng"
           placeholder="Ví dụ: ví màu nâu"
           onSearch={setTerm}
+          inline={width >= 660}
         />
-        <Chips
-          value={visibility}
-          options={{
-            all: "Tất cả tin",
-            visible: "Không bị ẩn",
-            hidden: "Đã ẩn",
-          }}
-          onChange={setVisibility}
+        <View style={[styles.row, { gap: space.lg, alignItems: "flex-end" }]}>
+          <View style={{ gap: space.xs }}>
+            <Text style={styles.label}>Hiển thị</Text>
+            <Chips
+              value={visibility}
+              options={{
+                all: "Tất cả tin",
+                visible: "Không bị ẩn",
+                hidden: "Đã ẩn",
+              }}
+              onChange={setVisibility}
+            />
+          </View>
+          <View style={{ gap: space.xs }}>
+            <Text style={styles.label}>Loại tin</Text>
+            <Chips
+              value={kind}
+              options={{ all: "Mọi loại", LOST: "Báo mất", FOUND: "Nhặt được" }}
+              onChange={setKind}
+            />
+          </View>
+        </View>
+      </Card>
+      <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+        {table && (
+          <View
+            aria-hidden
+            style={{
+              flexDirection: "row",
+              backgroundColor: colors.surface,
+              paddingHorizontal: space.lg,
+              paddingVertical: space.sm,
+              gap: space.md,
+            }}
+          >
+            {[
+              ["Tin đăng", postColumns.title],
+              ["Loại tin", postColumns.kind],
+              ["Trạng thái / Hiển thị", postColumns.status],
+              ["Thao tác", postColumns.actions],
+            ].map(([label, grow]) => (
+              <Text
+                key={label}
+                style={[styles.label, { flex: Number(grow), minWidth: 0 }]}
+              >
+                {label}
+              </Text>
+            ))}
+          </View>
+        )}
+        <List
+          key={JSON.stringify([term, visibility, kind])}
+          load={load}
+          version={version}
+          flush
+          empty="Không tìm thấy tin. Thử đổi từ khóa hoặc bộ lọc."
+          render={(post) => (
+            <PostRow post={post} table={table} onChanged={onChanged} />
+          )}
         />
       </Card>
-      <List
-        key={JSON.stringify([term, visibility])}
-        load={load}
-        version={version}
-        empty="Không tìm thấy tin. Thử đổi từ khóa hoặc bộ lọc."
-        render={(post) => (
-          <Card>
-            <PostDetails post={post} />
-            <ModerationAction
-              key={String(post.hidden)}
-              target={post.id}
-              name={post.title}
-              actions={[post.hidden ? "unhide" : "hide"]}
-              onChanged={onChanged}
-            />
-          </Card>
+    </>
+  );
+}
+
+type PostSummary = Pick<
+  Post,
+  "id" | "title" | "area" | "kind" | "status" | "hidden" | "return_unverified"
+>;
+
+function PostRow({
+  post,
+  table,
+  onChanged,
+}: {
+  post: PostSummary;
+  table: boolean;
+  onChanged: Changed;
+}) {
+  const styles = useStyles();
+  const { stateLabel } = useI18n();
+  const { colors } = useTheme();
+  return (
+    <View
+      testID="admin-post-row"
+      style={{
+        borderTopWidth: 1,
+        borderColor: colors.line,
+        paddingHorizontal: space.lg,
+        paddingVertical: space.md,
+        gap: space.md,
+      }}
+    >
+      <ModerationAction
+        key={String(post.hidden)}
+        target={post.id}
+        name={post.title}
+        actions={[post.hidden ? "unhide" : "hide"]}
+        onChanged={onChanged}
+        renderActions={(actions) => (
+          <View
+            style={{
+              flexDirection: table ? "row" : "column",
+              alignItems: table ? "center" : "stretch",
+              gap: space.md,
+            }}
+          >
+            <View
+              style={{
+                flex: table ? postColumns.title : undefined,
+                minWidth: 0,
+                gap: space.xs,
+              }}
+            >
+              <Link
+                href={{ pathname: "/report/[id]", params: { id: post.id } }}
+                accessibilityLabel={`Xem chi tiết: ${post.title}`}
+                style={[
+                  styles.label,
+                  { textDecorationLine: "underline", color: colors.emerald },
+                ]}
+                numberOfLines={2}
+              >
+                {post.title}
+              </Link>
+              <Text style={styles.muted} numberOfLines={1}>
+                {post.area}
+              </Text>
+            </View>
+            <View
+              style={{
+                flex: table ? postColumns.kind : undefined,
+                minWidth: 0,
+                alignItems: "flex-start",
+              }}
+            >
+              <StatusBadge
+                label={post.kind === "LOST" ? "Báo mất" : "Nhặt được"}
+              />
+            </View>
+            <View
+              style={{
+                flex: table ? postColumns.status : undefined,
+                minWidth: 0,
+                alignItems: "flex-start",
+                gap: space.xs,
+              }}
+            >
+              <Text style={styles.muted}>
+                {stateLabel(
+                  reportStatusKey(post.status, post.return_unverified),
+                )}
+              </Text>
+              <StatusBadge
+                label={post.hidden ? "Đã ẩn" : "Đang hiển thị"}
+                tone={post.hidden ? "amber" : "emerald"}
+              />
+            </View>
+            <View
+              style={{
+                flex: table ? postColumns.actions : undefined,
+                minWidth: 0,
+                alignItems: "flex-start",
+                gap: space.xs,
+              }}
+            >
+              {actions}
+            </View>
+          </View>
         )}
       />
-    </>
+    </View>
   );
 }
 
