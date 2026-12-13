@@ -42,7 +42,7 @@ def extract(story: str, today: date) -> dict:
         "chiều": ("12:00", "19:00"),
         "tối": ("17:00", ""),
     }
-    first, last = (periods[start[1]][0], periods[end[1]][1]) if start and end and day else ("", "")
+    first, last = (periods[start[1]][0], periods[end[1]][1]) if start and end else ("", "")
     if last and first >= last:
         first = last = ""
     return {

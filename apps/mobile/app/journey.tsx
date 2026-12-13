@@ -49,6 +49,7 @@ function JourneyForm() {
   const [day, setDay] = useState("");
   const [from, setFrom] = useState("");
   const [until, setUntil] = useState("");
+  const [estimated, setEstimated] = useState<{ from: string; until: string }>();
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState("");
   const [groups, setGroups] = useState<Group[] | null>(null);
@@ -63,13 +64,16 @@ function JourneyForm() {
       body: JSON.stringify({ story: story.trim(), reference_date: localDay() }),
     });
     const draft: Draft = await result.json();
-    setItem((current) => draft.item || current);
-    if (draft.places.length) setPlaces(draft.places);
-    if (draft.day) {
-      setDay(draft.day);
-      setFrom(draft.from_time);
-      setUntil(draft.until_time);
-    }
+    setItem(draft.item);
+    setPlaces(draft.places.length ? draft.places : [""]);
+    setDay(draft.day);
+    setFrom(draft.day ? draft.from_time : "");
+    setUntil(draft.day ? draft.until_time : "");
+    setEstimated(
+      !draft.day && draft.from_time
+        ? { from: draft.from_time, until: draft.until_time }
+        : undefined,
+    );
     setNotice(
       draft.source === "llm"
         ? tr(
@@ -234,6 +238,14 @@ function JourneyForm() {
               onPress={() => setPlaces((current) => [...current, ""])}
             />
           )}
+          {estimated && (
+            <Text style={s.muted}>
+              {tr(
+                `Giờ gợi ý: ${estimated.from}–${estimated.until || "cuối ngày"}. Thêm ngày nếu muốn dùng khoảng giờ này.`,
+                `Suggested window: ${estimated.from}–${estimated.until || "end of day"}. Add a date to use it.`,
+              )}
+            </Text>
+          )}
           <Field
             label={tr("Ngày (không bắt buộc)", "Date (optional)")}
             placeholder="YYYY-MM-DD"
@@ -258,6 +270,17 @@ function JourneyForm() {
             editable={!action.busy}
             onChangeText={setUntil}
           />
+          {estimated && day.trim() && (
+            <Button
+              secondary
+              title={tr("Dùng giờ gợi ý", "Use suggested hours")}
+              disabled={action.busy}
+              onPress={() => {
+                setFrom(estimated.from);
+                setUntil(estimated.until);
+              }}
+            />
+          )}
           <Text style={s.muted}>
             {tr(
               "Bỏ trống những gì bạn không nhớ. Nếu có ngày, kết quả chỉ gồm tin trong khoảng bạn chọn.",

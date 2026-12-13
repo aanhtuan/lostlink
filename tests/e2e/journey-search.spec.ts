@@ -97,6 +97,7 @@ test("extract and edit a journey, then open one of the grouped found reports", a
   await expect(
     page.getByRole("textbox", { name: "Điểm đã ghé 1", exact: true }),
   ).toHaveValue("Duy Tân");
+  await expect(page.getByText(/Giờ gợi ý: 05:00–14:00/)).toBeVisible();
   const second = page.getByRole("textbox", {
     name: "Điểm đã ghé 2",
     exact: true,
