@@ -426,14 +426,17 @@ for (const kind of ["LOST", "FOUND"] as const) {
         .click();
       await expect(
         recipient.getByRole("heading", {
-          name: "Giao trả đã hoàn tất",
+          name: "Đang xem xét bàn giao",
           exact: true,
         }),
       ).toBeVisible();
       await author.goto(reportURL);
       await expect(
-        author.getByText("Đã giao trả", { exact: true }),
+        author.getByText("Tin đã đóng", { exact: true }),
       ).toBeVisible();
+      await expect(
+        author.getByText("Đã giao trả", { exact: true }),
+      ).toHaveCount(0);
       expect(errors).toEqual([]);
     } finally {
       await Promise.all(contexts.map((c) => c.close()));
