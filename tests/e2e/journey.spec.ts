@@ -272,6 +272,7 @@ test("refresh restores session, filters work and mobile viewport stays usable", 
   page,
 }) => {
   await login(page, "claimant");
+  await expect(page).toHaveURL(/\/$/);
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Đăng tin", exact: true }),
