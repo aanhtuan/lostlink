@@ -8,7 +8,14 @@ export default function Admin() {
   const { tr } = useI18n();
   const { session } = useSession();
   return (
-    <Page wide title={tr("Quản trị LostLink", "LostLink Admin")}>
+    <Page
+      wide
+      title={
+        Platform.OS === "web" && session
+          ? ""
+          : tr("Quản trị LostLink", "LostLink Admin")
+      }
+    >
       <Gate>
         {Platform.OS === "web" ? (
           <AdminWorkspace key={session?.user.id} />

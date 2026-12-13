@@ -44,7 +44,7 @@ for (const [identity, name, isAdmin] of [
     if (isAdmin) {
       await adminLink.click();
       await expect(
-        page.getByRole("heading", { name: "Việc cần xử lý", exact: true }),
+        page.getByRole("heading", { name: "Tổng quan vận hành", exact: true }),
       ).toBeVisible();
     } else {
       // Both participants can choose either report type using the same account.
@@ -62,7 +62,7 @@ for (const [identity, name, isAdmin] of [
         }),
       ).toBeVisible();
       await expect(
-        page.getByRole("heading", { name: "Việc cần xử lý", exact: true }),
+        page.getByRole("heading", { name: "Tổng quan vận hành", exact: true }),
       ).toHaveCount(0);
     }
 
@@ -109,6 +109,38 @@ test("admin dashboard routes to work queues and filters real account roles", asy
   await expect(page).toHaveURL("/");
   await page.goto("/admin");
 
+  const overview = page.getByRole("heading", { name: "Tổng quan vận hành" });
+  const overviewNav = page.getByRole("button", {
+    name: "Tổng quan",
+    exact: true,
+  });
+  await expect(overview).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Hoạt động gần đây" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("status", { name: "" })
+      .filter({ hasText: /hồ sơ đang chờ/ }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: /^Mở hồ sơ:/ })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Về tổng quan" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Mở hồ sơ và giải trình" }).click();
+  await expect(
+    page.getByRole("button", { name: "Làm mới hồ sơ" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Về tổng quan" }).click();
+  await page.getByRole("button", { name: "Mở nhật ký quản trị" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Nhật ký quản trị" }),
+  ).toBeVisible();
+  await overviewNav.click();
+
   await page
     .getByRole("button", { name: "Xem tin bị báo cáo", exact: true })
     .click();
@@ -117,6 +149,7 @@ test("admin dashboard routes to work queues and filters real account roles", asy
     exact: true,
   });
   await expect(complaints).toHaveAttribute("aria-pressed", "true");
+  await overviewNav.click();
   await page
     .getByRole("button", { name: "Xem khiếu nại", exact: true })
     .click();
@@ -169,6 +202,13 @@ test("admin dashboard routes to work queues and filters real account roles", asy
 
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(directory).toBeVisible();
+  await page.getByRole("button", { name: "Mở mục quản trị" }).click();
+  await overviewNav.click();
+  await expect(overview).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Mở mục quản trị" }),
+  ).toHaveAttribute("aria-expanded", "false");
+
   await expect
     .poll(() =>
       page.evaluate(

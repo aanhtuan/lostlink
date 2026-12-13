@@ -1,11 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
-import { supabase } from "./client";
 import { Icon, type IconName } from "./icons";
-import { font, radius, space, useTheme } from "./theme";
-import { Button, Card, StatusBadge, useStyles } from "./ui";
+import { radius, space, useTheme } from "./theme";
+import { Button, Card, StatusBadge, useI18n, useStyles } from "./ui";
 
 const navigation = {
+  overview: { label: "Tổng quan", icon: "monitor" },
   queue: { label: "Việc cần xử lý", icon: "alertTriangle" },
   posts: { label: "Tin đăng", icon: "documents" },
   sanctions: { label: "Chế tài và khiếu nại", icon: "shield" },
@@ -29,8 +29,11 @@ export function AdminDashboard({
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { tr } = useI18n();
   const { width } = useWindowDimensions();
   const desktop = width >= 970;
+  const compact = width < 610;
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <View
@@ -43,58 +46,80 @@ export function AdminDashboard({
     >
       <Card
         style={{
-          width: desktop ? 224 : undefined,
-          padding: space.md,
+          width: desktop ? 204 : undefined,
+          padding: space.sm,
           gap: space.md,
         }}
       >
         <View
           style={{
-            paddingHorizontal: space.sm,
-            paddingTop: space.sm,
+            padding: space.sm,
             gap: space.sm,
+            flexDirection: compact ? "row" : "column",
+            alignItems: compact ? "center" : "flex-start",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
           }}
         >
+          <Text accessibilityRole="header" aria-level={1} style={styles.h2}>
+            {tr("Quản trị LostLink", "LostLink Admin")}
+          </Text>
           <StatusBadge
             label="Quản trị viên"
             tone="neutral"
             uppercase={false}
             dot
           />
-          <Text style={styles.label}>Điều hành LostLink</Text>
         </View>
-        <View
-          style={{
-            flexDirection: desktop ? "column" : "row",
-            flexWrap: "wrap",
-            gap: space.xs,
-          }}
-        >
-          {(Object.keys(navigation) as AdminSection[]).map((key) => (
-            <DashboardButton
-              key={key}
-              active={key === section}
-              icon={navigation[key].icon}
-              label={navigation[key].label}
-              onPress={() => onSelect(key)}
-              expand={desktop}
-            />
-          ))}
-        </View>
-        <View
-          style={{
-            borderTopWidth: 1,
-            borderColor: colors.line,
-            paddingTop: space.md,
-          }}
-        >
-          <Button
-            title="Làm mới bảng quản trị"
-            icon="refresh"
-            secondary
-            onPress={refresh}
+        {compact && (
+          <DashboardButton
+            label={menuOpen ? "Thu gọn mục quản trị" : "Mở mục quản trị"}
+            icon="filters"
+            active={false}
+            expanded={menuOpen}
+            expand
+            onPress={() => setMenuOpen((open) => !open)}
           />
-        </View>
+        )}
+        {(!compact || menuOpen) && (
+          <>
+            <View
+              style={{
+                flexDirection: desktop ? "column" : "row",
+                flexWrap: "wrap",
+                gap: space.xs,
+              }}
+            >
+              {(Object.keys(navigation) as AdminSection[]).map((key) => (
+                <DashboardButton
+                  key={key}
+                  active={key === section}
+                  icon={navigation[key].icon}
+                  label={navigation[key].label}
+                  onPress={() => {
+                    onSelect(key);
+                    setMenuOpen(false);
+                  }}
+                  expand={desktop}
+                />
+              ))}
+            </View>
+            <View
+              style={{
+                borderTopWidth: 1,
+                borderColor: colors.line,
+                paddingTop: space.md,
+              }}
+            >
+              <Button
+                title="Làm mới dữ liệu"
+                icon="refresh"
+                secondary
+                onPress={refresh}
+              />
+            </View>
+          </>
+        )}
       </Card>
       <View
         style={{
@@ -116,12 +141,14 @@ function DashboardButton({
   label,
   onPress,
   expand,
+  expanded,
 }: {
   active: boolean;
   icon: IconName;
   label: string;
   onPress: () => void;
   expand: boolean;
+  expanded?: boolean;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -130,7 +157,8 @@ function DashboardButton({
   return (
     <Pressable
       accessibilityRole="button"
-      aria-pressed={active}
+      aria-pressed={expanded === undefined ? active : undefined}
+      aria-expanded={expanded}
       onPress={onPress}
       onFocus={() => setFocus(true)}
       onBlur={() => setFocus(false)}
@@ -174,140 +202,5 @@ function DashboardButton({
         </View>
       )}
     </Pressable>
-  );
-}
-
-const metrics = [
-  {
-    key: "complaints",
-    label: "Tin bị báo cáo",
-    detail: "Chờ kiểm duyệt",
-    icon: "documents",
-  },
-  {
-    key: "disputes",
-    label: "Tranh chấp bàn giao",
-    detail: "Chờ xét hồ sơ",
-    icon: "handshake",
-  },
-  {
-    key: "appeals",
-    label: "Khiếu nại",
-    detail: "Chờ xem lại chế tài",
-    icon: "shield",
-  },
-] as const;
-type Metric = (typeof metrics)[number]["key"];
-
-export function AdminMetrics({
-  version,
-  onSelect,
-}: {
-  version: number;
-  onSelect: (metric: Metric) => void;
-}) {
-  const { colors } = useTheme();
-  const styles = useStyles();
-  const [snapshot, setSnapshot] = useState<{
-    version: number;
-    values: Record<Metric, number | null>;
-  }>();
-  useEffect(() => {
-    let active = true;
-    const pending = () =>
-      supabase
-        .from("abuse_reports")
-        .select("id", { count: "exact", head: true })
-        .eq("resolved", false);
-    void Promise.allSettled([
-      pending().is("claim_id", null),
-      pending().not("claim_id", "is", null),
-      supabase
-        .from("account_sanctions")
-        .select("id", { count: "exact", head: true })
-        .eq("appeal_status", "pending"),
-    ]).then(([complaints, disputes, appeals]) => {
-      const count = (result: typeof complaints) =>
-        result.status === "fulfilled" && !result.value.error
-          ? result.value.count
-          : null;
-      if (active)
-        setSnapshot({
-          version,
-          values: {
-            complaints: count(complaints),
-            disputes: count(disputes),
-            appeals: count(appeals),
-          },
-        });
-    });
-    return () => {
-      active = false;
-    };
-  }, [version]);
-
-  return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
-      {metrics.map(({ key, label, icon, detail }) => {
-        const count =
-          snapshot?.version === version ? snapshot.values[key] : undefined;
-        return (
-          <Card
-            key={key}
-            style={{
-              flexGrow: 1,
-              flexBasis: 174,
-              padding: space.lg,
-              gap: space.md,
-            }}
-          >
-            <View
-              style={{
-                width: 34,
-                height: 34,
-                justifyContent: "center",
-                alignItems: "center",
-                borderRadius: radius.sm,
-                backgroundColor:
-                  count && count > 0 ? colors.amberSoft : colors.surface,
-              }}
-            >
-              <Icon
-                name={icon}
-                size={17}
-                color={count && count > 0 ? colors.amber : colors.muted}
-              />
-            </View>
-            <View style={{ gap: space.xs }}>
-              <Text style={styles.label}>{label}</Text>
-              <Text
-                accessibilityLabel={
-                  count == null
-                    ? count === null
-                      ? "Không tải được số lượng"
-                      : "Đang tải số lượng"
-                    : String(count)
-                }
-                style={{
-                  color: colors.ink,
-                  fontFamily: font.serif,
-                  fontSize: 34,
-                  lineHeight: 42,
-                }}
-              >
-                {count ?? "—"}
-              </Text>
-              <Text style={styles.muted}>{detail}</Text>
-            </View>
-            <Button
-              title={`Xem ${label.toLocaleLowerCase("vi-VN")}`}
-              icon="arrowUpRight"
-              secondary
-              onPress={() => onSelect(key)}
-            />
-          </Card>
-        );
-      })}
-    </View>
   );
 }

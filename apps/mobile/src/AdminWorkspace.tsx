@@ -3,10 +3,10 @@ import { Text, View, useWindowDimensions } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
 import {
   AdminDashboard,
-  AdminMetrics,
   type AdminSection,
   type QueueKind,
 } from "./AdminDashboard";
+import { AdminOverview, type OverviewMetric } from "./AdminOverview";
 import { Icon } from "./icons";
 import { font, radius, space, useTheme } from "./theme";
 import { CaseRecord, SanctionReview, type Sanction } from "./Accountability";
@@ -135,7 +135,7 @@ export function AdminWorkspace() {
 
 function Workspace() {
   const styles = useStyles();
-  const [section, setSection] = useState<AdminSection>("queue");
+  const [section, setSection] = useState<AdminSection>("overview");
   const [queue, setQueue] = useState({
     kind: "disputes" as QueueKind,
     status: "pending",
@@ -143,6 +143,7 @@ function Workspace() {
   const [appealFilter, setAppealFilter] = useState("all");
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState("");
+  const [selectedCase, setSelectedCase] = useState<Abuse | null>(null);
   async function refresh() {
     setVersion((v) => v + 1);
   }
@@ -154,8 +155,12 @@ function Workspace() {
   return (
     <AdminDashboard
       section={section}
-      onSelect={setSection}
+      onSelect={(next) => {
+        setSelectedCase(null);
+        setSection(next);
+      }}
       refresh={() => {
+        setSelectedCase(null);
         void refresh();
       }}
     >
@@ -166,35 +171,54 @@ function Workspace() {
           </Text>
         </Card>
       )}
-      {section === "queue" && (
-        <>
-          <View style={{ gap: space.xs }}>
-            <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-              Việc cần xử lý
-            </Text>
-            <Text style={styles.muted}>
-              Theo dõi hồ sơ đang chờ và mở từng nhóm để xử lý.
-            </Text>
-          </View>
-          <AdminMetrics
+      {section === "overview" &&
+        (selectedCase ? (
+          <>
+            <View style={{ alignItems: "flex-start" }}>
+              <Button
+                title="Về tổng quan"
+                icon="arrowLeft"
+                secondary
+                onPress={() => setSelectedCase(null)}
+              />
+            </View>
+            <QueueCase
+              key={selectedCase.id}
+              row={selectedCase}
+              closed={false}
+              onChanged={async (message) => {
+                await changed(message);
+                setSelectedCase(null);
+              }}
+            />
+          </>
+        ) : (
+          <AdminOverview
             version={version}
-            onSelect={(metric) => {
+            loadCounts={loadOverviewCount}
+            loadCases={loadOverviewCases}
+            loadActivity={loadOverviewActivity}
+            onOpenCase={setSelectedCase}
+            onOpenAudit={() => setSection("audit")}
+            onOpenQueue={(metric) => {
               if (metric === "appeals") {
                 setAppealFilter("pending");
                 setSection("sanctions");
               } else {
-                setQueue({ kind: metric, status: "pending" });
+                setQueue({ kind: metric ?? "disputes", status: "pending" });
+                setSection("queue");
               }
             }}
           />
-          <Queue
-            version={version}
-            onChanged={changed}
-            kind={queue.kind}
-            status={queue.status}
-            onChange={setQueue}
-          />
-        </>
+        ))}
+      {section === "queue" && (
+        <Queue
+          version={version}
+          onChanged={changed}
+          kind={queue.kind}
+          status={queue.status}
+          onChange={setQueue}
+        />
       )}
       {section === "posts" && <Posts version={version} onChanged={changed} />}
       {section === "sanctions" && (
@@ -313,7 +337,6 @@ function Queue({
   onChange: (filter: { kind: QueueKind; status: string }) => void;
 }) {
   const styles = useStyles();
-  const { dateLocale } = useI18n();
   const closed = status === "closed";
   const loadPosts = useCallback<PageLoader<Abuse>>(
     (start, end) => loadCases(false, closed, start, end),
@@ -326,7 +349,7 @@ function Queue({
   return (
     <>
       <Card style={{ padding: space.lg, gap: space.md }}>
-        <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
+        <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
           Hàng đợi hồ sơ
         </Text>
         <Chips
@@ -354,16 +377,7 @@ function Queue({
               : "Không có tranh chấp đang chờ."
           }
           render={(row) => (
-            <CaseRecord
-              caseId={row.id}
-              admin
-              summary={{
-                title: row.report?.title ?? "Hồ sơ bàn giao",
-                reason: row.reason,
-                details: `Tranh chấp bàn giao · ${new Date(row.created_at).toLocaleString(dateLocale)}`,
-              }}
-              onChanged={() => onChanged("Đã lưu quyết định tranh chấp.")}
-            />
+            <QueueCase row={row} closed={closed} onChanged={onChanged} />
           )}
         />
       ) : (
@@ -377,11 +391,70 @@ function Queue({
               : "Không có tin bị báo cáo đang chờ."
           }
           render={(row) => (
-            <Complaint row={row} closed={closed} onChanged={onChanged} />
+            <QueueCase row={row} closed={closed} onChanged={onChanged} />
           )}
         />
       )}
     </>
+  );
+}
+
+function QueueCase({
+  row,
+  closed,
+  onChanged,
+}: {
+  row: Abuse;
+  closed: boolean;
+  onChanged: Changed;
+}) {
+  const { dateLocale } = useI18n();
+  return row.claim_id === null ? (
+    <Complaint row={row} closed={closed} onChanged={onChanged} />
+  ) : (
+    <CaseRecord
+      caseId={row.id}
+      admin
+      summary={{
+        title: row.report?.title ?? "Hồ sơ bàn giao",
+        reason: row.reason,
+        details: `Tranh chấp bàn giao · ${new Date(row.created_at).toLocaleString(dateLocale)}`,
+      }}
+      onChanged={() => onChanged("Đã lưu quyết định tranh chấp.")}
+    />
+  );
+}
+
+async function loadOverviewCount(metric: OverviewMetric) {
+  const pending = supabase
+    .from("abuse_reports")
+    .select("id", { count: "exact", head: true })
+    .eq("resolved", false);
+  const response = await (metric === "appeals"
+    ? supabase
+        .from("account_sanctions")
+        .select("id", { count: "exact", head: true })
+        .eq("appeal_status", "pending")
+    : metric === "disputes"
+      ? pending.not("claim_id", "is", null)
+      : pending.is("claim_id", null));
+  if (response.error || response.count === null)
+    throw new Error("Không tải được số lượng");
+  return response.count;
+}
+
+async function loadOverviewCases() {
+  return unwrap(
+    await supabase
+      .from("abuse_reports")
+      .select(
+        `id,report_id,claim_id,creator_id,reason,created_at,decision_reason,report:reports(${postFields})`,
+      )
+      .eq("resolved", false)
+      .order("created_at", { ascending: true })
+      .order("id")
+      .limit(4)
+      .returns<Abuse[]>(),
   );
 }
 
@@ -888,6 +961,15 @@ const loadHistory: PageLoader<Audit> = async (start, end) =>
       .range(start, end)
       .returns<Audit[]>(),
   );
+
+async function loadOverviewActivity() {
+  return (await loadHistory(0, 3)).map((row) => ({
+    id: row.id,
+    title: auditLabels[row.action] ?? "Thao tác quản trị",
+    actor: row.actor?.display_name ?? "Tài khoản không hiển thị",
+    created_at: row.created_at,
+  }));
+}
 
 function History({ version }: { version: number }) {
   const styles = useStyles();
