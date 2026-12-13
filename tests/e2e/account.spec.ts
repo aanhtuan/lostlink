@@ -158,6 +158,14 @@ test("admin dashboard routes to work queues and filters real account roles", asy
   await page.getByRole("button", { name: "Xem số liệu theo ngày" }).click();
   const days = page.getByTestId("admin-activity-days").getByText(/Tiếp nhận:/);
   await expect(days).toHaveCount(7);
+  await expect(
+    page.getByRole("heading", { name: "Tin đăng mới" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Xem số tin theo ngày" }).click();
+  const postDays = page
+    .getByTestId("admin-post-activity-days")
+    .getByText(/Báo mất:.*Nhặt được:/);
+  await expect(postDays).toHaveCount(7);
   for (const span of [14, 30]) {
     const range = page.getByRole("button", {
       name: `${span} ngày`,
@@ -166,8 +174,10 @@ test("admin dashboard routes to work queues and filters real account roles", asy
     await range.click();
     await expect(range).toHaveAttribute("aria-pressed", "true");
     await expect(days).toHaveCount(span);
+    await expect(postDays).toHaveCount(span);
   }
   await page.getByRole("button", { name: "Ẩn số liệu theo ngày" }).click();
+  await page.getByRole("button", { name: "Ẩn số tin theo ngày" }).click();
   await page.getByRole("button", { name: "Mở nhật ký quản trị" }).click();
   await expect(
     page.getByRole("heading", { name: "Nhật ký quản trị" }),

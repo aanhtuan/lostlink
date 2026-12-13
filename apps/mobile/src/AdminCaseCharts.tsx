@@ -2,33 +2,92 @@ import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { rpc } from "./client";
 import { font, radius, space, useTheme } from "./theme";
-import { Button, Card, Chips, useStyles } from "./ui";
+import { Button, Card, useI18n, useStyles } from "./ui";
 
-type Day = { day: string; received: number; processed: number };
-const series = [
+type Day<Key extends string> = { day: string } & Record<Key, number>;
+type Series<Key extends string> = {
+  key: Key;
+  label: string;
+  color: "amber" | "emerald";
+};
+const caseSeries = [
   { key: "received", label: "Tiếp nhận", color: "amber" },
   { key: "processed", label: "Đã xử lý", color: "emerald" },
 ] as const;
-const windows = { "7": "7 ngày", "14": "14 ngày", "30": "30 ngày" };
+const postSeries = [
+  { key: "lost", label: "Báo mất", color: "amber" },
+  { key: "found", label: "Nhặt được", color: "emerald" },
+] as const;
 const formatDay = (day: string) => day.slice(8, 10) + "/" + day.slice(5, 7);
 
-export function CaseActivityChart({
+type ChartPeriod = { version: number; days: string; flex?: number };
+
+export function CaseActivityChart(props: ChartPeriod) {
+  return (
+    <DailyActivityChart
+      {...props}
+      endpoint="admin_case_activity"
+      title="Lưu lượng hồ sơ"
+      description="Tranh chấp và tin bị báo cáo theo ngày"
+      series={caseSeries}
+      empty="Không có hồ sơ được tiếp nhận hoặc xử lý trong khoảng này."
+      detailLabel="số liệu theo ngày"
+      detailId="admin-activity-days"
+    />
+  );
+}
+
+export function PostActivityChart(props: ChartPeriod) {
+  return (
+    <DailyActivityChart
+      {...props}
+      endpoint="admin_post_activity"
+      title="Tin đăng mới"
+      description="Theo ngày tạo · Bao gồm cả tin đã ẩn"
+      series={postSeries}
+      stacked
+      empty="Không có tin đăng mới trong khoảng này."
+      detailLabel="số tin theo ngày"
+      detailId="admin-post-activity-days"
+    />
+  );
+}
+
+function DailyActivityChart<Key extends string>({
   version,
+  days,
   flex,
-}: {
-  version: number;
-  flex?: number;
+  endpoint,
+  title,
+  description,
+  series,
+  stacked = false,
+  empty,
+  detailLabel,
+  detailId,
+}: ChartPeriod & {
+  endpoint: "admin_case_activity" | "admin_post_activity";
+  title: string;
+  description: string;
+  series: readonly Series<Key>[];
+  stacked?: boolean;
+  empty: string;
+  detailLabel: string;
+  detailId: string;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const [days, setDays] = useState("7");
+  const { dateLocale } = useI18n();
   const [details, setDetails] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [result, setResult] = useState<{ key: string; rows: Day[] | null }>();
+  const [result, setResult] = useState<{
+    key: string;
+    rows: Day<Key>[] | null;
+  }>();
   const key = `${version}:${days}:${retry}`;
   useEffect(() => {
     let active = true;
-    void rpc<Day[]>("admin_case_activity", { p_days: Number(days) }).then(
+    void rpc<Day<Key>[]>(endpoint, { p_days: Number(days) }).then(
       (rows) => {
         if (active) setResult({ key, rows });
       },
@@ -39,26 +98,30 @@ export function CaseActivityChart({
     return () => {
       active = false;
     };
-  }, [key, days]);
+  }, [key, days, endpoint]);
   const rows = result?.key === key ? result.rows : undefined;
   const peak = Math.max(
     0,
-    ...(rows ?? []).flatMap((row) => [row.received, row.processed]),
+    ...(rows ?? []).map((row) =>
+      stacked
+        ? series.reduce((sum, { key }) => sum + row[key], 0)
+        : Math.max(...series.map(({ key }) => row[key])),
+    ),
   );
   const step = Math.max(1, Math.ceil(peak / 3));
   const ceiling = step * 3;
+  const totals = series.map(({ key }) =>
+    (rows ?? []).reduce((sum, row) => sum + row[key], 0),
+  );
 
   return (
     <Card style={{ flex, minWidth: 0, padding: space.lg, gap: space.md }}>
       <View style={{ gap: space.xs }}>
         <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
-          Lưu lượng hồ sơ
+          {title}
         </Text>
-        <Text style={styles.muted}>
-          Tranh chấp và tin bị báo cáo theo ngày · Giờ Việt Nam
-        </Text>
+        <Text style={styles.muted}>{description}</Text>
       </View>
-      <Chips value={days} options={windows} onChange={setDays} />
       {rows === undefined ? (
         <Text accessibilityRole="status" style={styles.muted}>
           Đang tải biểu đồ…
@@ -80,7 +143,15 @@ export function CaseActivityChart({
             style={[styles.row, { gap: space.lg }]}
             accessibilityRole="status"
           >
-            {series.map(({ key: seriesKey, label, color }) => (
+            {stacked && (
+              <Text style={[styles.label, { fontSize: 17, lineHeight: 24 }]}>
+                {totals
+                  .reduce((sum, count) => sum + count, 0)
+                  .toLocaleString(dateLocale)}{" "}
+                tin mới
+              </Text>
+            )}
+            {series.map(({ key: seriesKey, label, color }, index) => (
               <View key={seriesKey} style={[styles.row, { gap: space.xs }]}>
                 <View
                   style={{
@@ -93,7 +164,7 @@ export function CaseActivityChart({
                 <Text style={styles.muted}>
                   {label}:{" "}
                   <Text style={styles.label}>
-                    {rows.reduce((sum, row) => sum + row[seriesKey], 0)}
+                    {totals[index].toLocaleString(dateLocale)}
                   </Text>
                 </Text>
               </View>
@@ -154,23 +225,23 @@ export function CaseActivityChart({
                     key={row.day}
                     style={{
                       flex: 1,
-                      flexDirection: "row",
+                      flexDirection: stacked ? "column-reverse" : "row",
                       minWidth: 0,
-                      justifyContent: "center",
-                      alignItems: "flex-end",
-                      gap: 1,
+                      justifyContent: stacked ? "flex-start" : "center",
+                      alignItems: stacked ? "center" : "flex-end",
+                      gap: stacked ? 0 : 1,
                     }}
                   >
                     {series.map(({ key: seriesKey, color }) => (
                       <View
                         key={seriesKey}
                         style={{
-                          width: "33%",
-                          maxWidth: 17,
+                          width: stacked ? "67%" : "33%",
+                          maxWidth: stacked ? 30 : 17,
                           height: `${(row[seriesKey] / ceiling) * 100}%`,
                           backgroundColor: colors[color],
-                          borderTopLeftRadius: 2,
-                          borderTopRightRadius: 2,
+                          borderTopLeftRadius: stacked ? 0 : 2,
+                          borderTopRightRadius: stacked ? 0 : 2,
                         }}
                       />
                     ))}
@@ -183,8 +254,7 @@ export function CaseActivityChart({
                   bottom: -4,
                   left: 38,
                   right: 0,
-                  flexDirection: "row",
-                  justifyContent: "space-between",
+                  height: 16,
                 }}
               >
                 {rows.length > 0 &&
@@ -192,7 +262,17 @@ export function CaseActivityChart({
                     (index) => (
                       <Text
                         key={index}
-                        style={[styles.muted, { fontSize: 10 }]}
+                        style={[
+                          styles.muted,
+                          {
+                            position: "absolute",
+                            left: `${((index + 0.5) / rows.length) * 100}%`,
+                            width: 34,
+                            transform: [{ translateX: -17 }],
+                            textAlign: "center",
+                            fontSize: 10,
+                          },
+                        ]}
                       >
                         {formatDay(rows[index].day)}
                       </Text>
@@ -208,20 +288,19 @@ export function CaseActivityChart({
                 backgroundColor: colors.surface,
               }}
             >
-              <Text style={styles.muted}>
-                Không có hồ sơ được tiếp nhận hoặc xử lý trong khoảng này.
-              </Text>
+              <Text style={styles.muted}>{empty}</Text>
             </View>
           )}
           <View style={{ alignItems: "flex-start" }}>
             <Button
-              title={details ? "Ẩn số liệu theo ngày" : "Xem số liệu theo ngày"}
+              title={`${details ? "Ẩn" : "Xem"} ${detailLabel}`}
+              expanded={details}
               secondary
               onPress={() => setDetails((show) => !show)}
             />
           </View>
           {details && (
-            <View testID="admin-activity-days" style={{ gap: space.xs }}>
+            <View testID={detailId} style={{ gap: space.xs }}>
               {rows.map((row) => (
                 <Text
                   key={row.day}
@@ -234,8 +313,13 @@ export function CaseActivityChart({
                     },
                   ]}
                 >
-                  {formatDay(row.day)} · Tiếp nhận: {row.received} · Đã xử lý:{" "}
-                  {row.processed}
+                  {[
+                    formatDay(row.day),
+                    ...series.map(
+                      ({ key, label }) =>
+                        `${label}: ${row[key].toLocaleString(dateLocale)}`,
+                    ),
+                  ].join(" · ")}
                 </Text>
               ))}
             </View>

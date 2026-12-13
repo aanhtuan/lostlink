@@ -1,9 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
-import { CaseActivityChart, PendingBreakdown } from "./AdminCaseCharts";
+import {
+  CaseActivityChart,
+  PendingBreakdown,
+  PostActivityChart,
+} from "./AdminCaseCharts";
 import { Icon, type IconName } from "./icons";
 import { font, radius, space, useTheme } from "./theme";
-import { Card, useI18n, useStyles } from "./ui";
+import { Card, Chips, useI18n, useStyles } from "./ui";
+
+const periods = { "7": "7 ngày", "14": "14 ngày", "30": "30 ngày" };
 
 const metrics = [
   {
@@ -81,6 +87,7 @@ export function AdminOverview<T extends PendingCase>({
   const { width } = useWindowDimensions();
   const sideBySide = width >= 1120;
   const compact = width < 610;
+  const [days, setDays] = useState("7");
   const [result, setResult] = useState<Snapshot<T>>();
   useEffect(() => {
     let active = true;
@@ -187,10 +194,19 @@ export function AdminOverview<T extends PendingCase>({
         })}
       </View>
 
+      <View style={{ gap: space.xs }}>
+        <Text style={styles.label}>Kỳ thống kê</Text>
+        <Text style={styles.muted}>
+          Áp dụng cho hai biểu đồ theo ngày · Giờ Việt Nam
+        </Text>
+        <Chips value={days} options={periods} onChange={setDays} />
+      </View>
+
       <View
         style={{ flexDirection: sideBySide ? "row" : "column", gap: space.lg }}
       >
         <CaseActivityChart
+          days={days}
           version={version}
           flex={sideBySide ? 1.9 : undefined}
         />
@@ -201,6 +217,8 @@ export function AdminOverview<T extends PendingCase>({
           flex={sideBySide ? 1 : undefined}
         />
       </View>
+
+      <PostActivityChart days={days} version={version} />
 
       <View
         style={{
