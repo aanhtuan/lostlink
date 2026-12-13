@@ -302,11 +302,8 @@ test("Web photo upload retries without duplicating report; edit and archive work
   await page
     .getByRole("textbox", { name: "Mô tả đồ vật", exact: true })
     .fill("Ví màu nâu, tin thử nghiệm ảnh và mạng chập chờn.");
-  const chooser = page.waitForEvent("filechooser");
-  await page
-    .getByRole("button", { name: "Chọn ảnh (tối đa 3)", exact: true })
-    .click();
-  await (await chooser).setFiles("tests/fixtures/item.png");
+  await allowOrdinaryPhotoReview(page);
+  await selectDraftPhoto(page);
   await expect(
     page.getByRole("button", { name: "Bỏ ảnh", exact: true }),
   ).toBeVisible();
@@ -375,12 +372,29 @@ test("AI outage leaves keyword discovery usable", async ({ page }) => {
   await page.getByRole("button", { name: "Tìm từ khóa", exact: true }).click();
   await expect(page.getByText(/Kết quả từ khóa và bộ lọc/)).toBeVisible();
 });
+async function allowOrdinaryPhotoReview(page: Page) {
+  await page.route("**/photo-privacy/inspect", (route) =>
+    route.fulfill({
+      json: {
+        width: 100,
+        height: 100,
+        regions: [],
+        ocr_available: true,
+        qr_available: true,
+      },
+    }),
+  );
+}
+
 async function selectDraftPhoto(page: Page) {
   const chooser = page.waitForEvent("filechooser");
   await page
     .getByRole("button", { name: "Chọn ảnh (tối đa 3)", exact: true })
     .click();
   await (await chooser).setFiles("tests/fixtures/item.png");
+  await page
+    .getByRole("button", { name: "Ảnh không có thông tin riêng", exact: true })
+    .click();
 }
 
 const sampleSuggestion = {
@@ -416,6 +430,7 @@ test("photo suggestions fill an editable draft only when requested and preserve 
     exact: true,
   });
 
+  await allowOrdinaryPhotoReview(page);
   await selectDraftPhoto(page);
   await expect(apply).toBeEnabled();
   await expect(title).toBeEmpty();
@@ -476,12 +491,13 @@ test("removed photos, sensitive documents and analysis outages cannot prefill a 
     }
   });
 
+  await allowOrdinaryPhotoReview(page);
   await selectDraftPhoto(page);
   await expect.poll(() => analysisCalls).toBe(1);
   await remove.click();
   await selectDraftPhoto(page);
   releaseResponse();
-  await expect(page.getByText(/che mờ số CCCD/)).toBeVisible();
+  await expect(page.getByText(/Hãy che số CCCD/)).toBeVisible();
   await expect(apply).toHaveCount(0);
   await expect(title).toBeEmpty();
 
