@@ -107,3 +107,5 @@ Kiểm thử bằng dữ liệu tổng hợp trên Supabase dùng riêng (API 57
 TypeScript, Web export, Ruff và 13 test backend đã qua. Lint ứng dụng không còn lỗi, còn 9 cảnh báo dependency của hook.
 
 Playwright: **14/14 PASS** sau khi dựng lại stack thử. Bao gồm hai chiều kết nối, lịch có ghim và lịch chỉ có địa chỉ, người ngoài bị chặn, báo chưa nhận, hai bên giải trình, admin đình chỉ có căn cứ, khiếu nại, thu hồi và giao lại trên cùng yêu cầu. Kết nối Google Maps được kiểm tra bằng URL đích trong trình duyệt; bài test không phụ thuộc dịch vụ của Google.
+
+Supabase integration: **58/58 PASS** trên cùng stack thử. Kiểm tra quyền đọc ghim, bằng chứng và chat bằng tài khoản người tham gia, người ngoài hoặc quản trị, cùng các bài hồi quy xét duyệt, email xác minh/khôi phục và dữ liệu bàn giao. Xem thêm [kiểm tra AI điền bản nháp](ai-evaluation.md#kiểm-tra-bản-nháp-từ-ảnh--2026-12-13). Nghiệm thu thiết bị thật và triển khai HTTPS chưa thực hiện.

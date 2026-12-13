@@ -3,7 +3,7 @@
 Dùng tài khoản local giả A (người mất), B (người nhặt) và C (ngoài cuộc). Không nhập thông tin/ảnh cá nhân thật để làm demo.
 
 1. **Giới thiệu**: LostLink giúp hai bên tìm, xác minh và giao trả đồ. AI chỉ gợi ý, quyền sở hữu do con người xác minh qua bằng chứng riêng.
-2. **Đăng tin**: A đăng LOST ví nâu tại TP.HCM, B đăng FOUND tương ứng với ảnh khác. Tin lưu ngay, hiển thị AI đang xử lý. Tìm từ khóa vẫn hoạt động.
+2. **Đăng tin**: A đăng LOST ví nâu tại TP.HCM, B đăng FOUND tương ứng với ảnh khác. Chọn ảnh rồi bấm **Dùng gợi ý từ ảnh** để điền phần còn trống, kiểm tra và sửa bản nháp trước khi lưu. Tìm từ khóa vẫn hoạt động nếu AI tạm ngừng.
 3. **Gợi ý**: Làm mới gợi ý hoặc tìm bằng ảnh/mô tả. Chỉ tối đa năm kết quả đối ứng. Không trình bày điểm tương đồng như tỷ lệ xác nhận đúng chủ.
 4. **Xác minh**: A gửi đặc điểm bí mật, chọn tin mất của mình và ảnh bằng chứng tùy chọn. B mở yêu cầu để xem. C mở cùng yêu cầu sẽ không thấy bằng chứng và không thể chat/duyệt.
 5. **Phối hợp**: B chấp thuận; A/B chat, chọn nơi công cộng, ngày và giờ. Dán liên kết chia sẻ Google Maps rồi dùng tài khoản bên kia mở ghim và đồng ý lịch. C không thấy ghim. Có thể trình diễn hủy rồi hẹn lại.

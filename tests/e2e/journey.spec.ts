@@ -375,3 +375,132 @@ test("AI outage leaves keyword discovery usable", async ({ page }) => {
   await page.getByRole("button", { name: "Tìm từ khóa", exact: true }).click();
   await expect(page.getByText(/Kết quả từ khóa và bộ lọc/)).toBeVisible();
 });
+async function selectDraftPhoto(page: Page) {
+  const chooser = page.waitForEvent("filechooser");
+  await page
+    .getByRole("button", { name: "Chọn ảnh (tối đa 3)", exact: true })
+    .click();
+  await (await chooser).setFiles("tests/fixtures/item.png");
+}
+
+const sampleSuggestion = {
+  suggested_category: "bags",
+  suggested_tags: ["Ví / bóp", "Màu nâu"],
+  sensitive_document: false,
+  quality_notice: null,
+};
+
+test("photo suggestions fill an editable draft only when requested and preserve manual fields", async ({
+  page,
+}) => {
+  await page.route("**/analyze-photo", (route) =>
+    route.fulfill({ json: sampleSuggestion }),
+  );
+  await login(page, "owner");
+  await page.goto("/report/new");
+  const title = page.getByRole("textbox", { name: "Tiêu đề", exact: true });
+  const description = page.getByRole("textbox", {
+    name: "Mô tả đồ vật",
+    exact: true,
+  });
+  const manualCategory = page.getByRole("button", {
+    name: "Điện tử",
+    exact: true,
+  });
+  const suggestedCategory = page.getByRole("button", {
+    name: "Túi / ví",
+    exact: true,
+  });
+  const apply = page.getByRole("button", {
+    name: "Dùng gợi ý từ ảnh",
+    exact: true,
+  });
+
+  await selectDraftPhoto(page);
+  await expect(apply).toBeEnabled();
+  await expect(title).toBeEmpty();
+  await expect(description).toBeEmpty();
+  await expect(suggestedCategory).toHaveAttribute("aria-pressed", "false");
+  await apply.click();
+  await expect(title).toHaveValue("Ví / bóp · Màu nâu");
+  await expect(description).toHaveValue(/Ví \/ bóp, Màu nâu/);
+  await expect(suggestedCategory).toHaveAttribute("aria-pressed", "true");
+  await title.fill("Tiêu đề do mình sửa");
+  await description.fill("");
+  await manualCategory.click();
+  await apply.click();
+  await expect(title).toHaveValue("Tiêu đề do mình sửa");
+  await expect(description).toHaveValue(/Ví \/ bóp, Màu nâu/);
+  await expect(manualCategory).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/\/report\/new$/);
+});
+
+test("removed photos, sensitive documents and analysis outages cannot prefill a report", async ({
+  page,
+}) => {
+  await login(page, "owner");
+  await page.goto("/report/new");
+  const title = page.getByRole("textbox", { name: "Tiêu đề", exact: true });
+  const apply = page.getByRole("button", { name: "Dùng gợi ý từ ảnh" });
+  const remove = page.getByRole("button", { name: "Bỏ ảnh", exact: true });
+  let releaseResponse!: () => void;
+  const delayed = new Promise<void>((resolve) => (releaseResponse = resolve));
+  let analysisCalls = 0;
+  await page.route("**/analyze-photo", async (route) => {
+    analysisCalls++;
+    if (analysisCalls === 1) {
+      await delayed;
+      try {
+        await route.fulfill({ json: sampleSuggestion });
+      } catch {
+        // Removing the selected photo can abort the intercepted request.
+      }
+    } else if (analysisCalls === 2) {
+      await route.fulfill({
+        json: {
+          ...sampleSuggestion,
+          sensitive_document: true,
+          suggested_category: "documents",
+        },
+      });
+    } else if (analysisCalls === 3) {
+      await route.fulfill({ status: 503, json: { detail: "Unavailable" } });
+    } else {
+      await route.fulfill({
+        json: {
+          ...sampleSuggestion,
+          suggested_category: "other",
+          suggested_tags: ["Màu nâu"],
+        },
+      });
+    }
+  });
+
+  await selectDraftPhoto(page);
+  await expect.poll(() => analysisCalls).toBe(1);
+  await remove.click();
+  await selectDraftPhoto(page);
+  releaseResponse();
+  await expect(page.getByText(/che mờ số CCCD/)).toBeVisible();
+  await expect(apply).toHaveCount(0);
+  await expect(title).toBeEmpty();
+
+  await remove.click();
+  await selectDraftPhoto(page);
+  await expect(page.getByText(/Chưa có gợi ý từ ảnh/)).toBeVisible();
+  await expect(apply).toHaveCount(0);
+  await title.fill("Tin vẫn nhập được khi AI ngừng");
+  await expect(title).toHaveValue("Tin vẫn nhập được khi AI ngừng");
+  await expect(
+    page.getByRole("button", { name: "Lưu tin", exact: true }),
+  ).toBeEnabled();
+
+  await title.fill("");
+  await remove.click();
+  await selectDraftPhoto(page);
+  await apply.click();
+  await expect(title).toBeEmpty();
+  await expect(
+    page.getByRole("textbox", { name: "Mô tả đồ vật", exact: true }),
+  ).toHaveValue(/Màu nâu/);
+});
