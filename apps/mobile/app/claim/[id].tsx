@@ -21,6 +21,7 @@ import {
 import { useSession } from "../../src/session";
 import { AccountAccountability } from "../../src/Accountability";
 import { Handover } from "../../src/Handover";
+import { ClaimNextStep } from "../../src/ClaimNextStep";
 import { Icon, type IconName } from "../../src/icons";
 import { verificationHints } from "../../src/privacy";
 import { mapsSearchUrl, validMapsUrl } from "../../src/maps";
@@ -132,6 +133,7 @@ function Content({ id }: { id: string }) {
     Record<string, string>
   >({});
   const [meetingFormOpen, setMeetingFormOpen] = useState(false);
+  const [guidanceReadyFor, setGuidanceReadyFor] = useState("");
   const [mapsTouched, setMapsTouched] = useState(false);
   const [caseRefresh, setCaseRefresh] = useState(0);
   const requestId = useRef(Crypto.randomUUID());
@@ -197,6 +199,7 @@ function Content({ id }: { id: string }) {
           .maybeSingle(),
       ),
     );
+    setGuidanceReadyFor(c.id);
   }
 
   useFocusEffect(
@@ -283,6 +286,10 @@ function Content({ id }: { id: string }) {
 
   const owner = report.owner_id === session!.user.id,
     approved = claim.status === "approved";
+  const reportOpen = report.status === "open" && !report.hidden;
+  const reviewingClaim = owner && claim.status === "pending" && reportOpen;
+  const showGuidance = guidanceReadyFor === id && claim.id === id;
+  const twoColumns = isDesktop && !reviewingClaim;
   const isLost = report.kind === "LOST";
   const holder =
     (isLost ? claim.claimant_id : report.owner_id) === session!.user.id;
@@ -305,7 +312,18 @@ function Content({ id }: { id: string }) {
     setMeetingFormOpen(true);
   }
 
-  const pendingDecisionBlock = owner && claim.status === "pending" && (
+  function openMeetingMap() {
+    if (!meeting) return;
+    void a.run(async () => {
+      if (meeting.maps_url && !validMapsUrl(meeting.maps_url))
+        throw new Error(
+          tr("Liên kết Google Maps không hợp lệ.", "Invalid Google Maps link."),
+        );
+      await Linking.openURL(meeting.maps_url || mapsSearchUrl(meeting.place));
+    });
+  }
+
+  const pendingDecisionBlock = reviewingClaim && (
     <Card>
       <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
         {isLost
@@ -361,6 +379,30 @@ function Content({ id }: { id: string }) {
           }
         />
       </View>
+    </Card>
+  );
+
+  const evidencePanel = Boolean(evidence) && (
+    <Card>
+      <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
+        {isLost
+          ? tr("Thông tin đồ nhặt được", "Found-item details")
+          : tr("Bằng chứng riêng", "Private Proof")}
+      </Text>
+      <Text style={styles.text}>{evidence}</Text>
+      {Boolean(photos.length) && (
+        <View style={styles.row}>
+          {photos.map((p) => (
+            <PrivatePhoto id={p.id} key={p.id} />
+          ))}
+        </View>
+      )}
+      <Text style={styles.muted}>
+        {tr(
+          "Không đưa bằng chứng này vào tin công khai.",
+          "Never share this proof in public reports.",
+        )}
+      </Text>
     </Card>
   );
 
@@ -482,6 +524,29 @@ function Content({ id }: { id: string }) {
       {/* Conversation Canvas */}
       <View style={chatStyles.canvas}>
         <ErrorText error={a.error} />
+        {showGuidance && (
+          <ClaimNextStep
+            claimStatus={claim.status}
+            reportOpen={reportOpen}
+            lostPost={isLost}
+            ownsReport={owner}
+            holder={holder}
+            peerName={otherName}
+            meeting={meeting && {
+              status: meeting.status,
+              proposedByMe: meeting.proposer_id === session!.user.id,
+              when: formatMeetingHeadline(meeting.scheduled_at, isEn),
+              place: meeting.place,
+              hasPin: Boolean(meeting.maps_url),
+            }}
+            scheduleOpen={meetingFormOpen}
+            busy={a.busy}
+            onSchedule={openMeetingForm}
+            onDirections={openMeetingMap}
+          />
+        )}
+        {reviewingClaim && evidencePanel}
+        {pendingDecisionBlock}
 
         {/* Meeting Card */}
         {meeting && (
@@ -512,48 +577,19 @@ function Content({ id }: { id: string }) {
                 {tr("đề xuất", "proposed")}
               </Text>
             </View>
-            <Button
-              title={
-                meeting.maps_url
+            {!(showGuidance && approved && reportOpen && meeting.status === "accepted") && (
+              <Button
+                title={meeting.maps_url
                   ? tr("Xem ghim trên Google Maps", "View pin on Google Maps")
-                  : tr(
-                      "Tìm địa chỉ trên Google Maps",
-                      "Find address on Google Maps",
-                    )
-              }
-              secondary
-              icon="pin"
-              disabled={a.busy}
-              onPress={() =>
-                a.run(async () => {
-                  if (meeting.maps_url && !validMapsUrl(meeting.maps_url))
-                    throw new Error(
-                      tr(
-                        "Liên kết Google Maps không hợp lệ.",
-                        "Invalid Google Maps link.",
-                      ),
-                    );
-                  await Linking.openURL(
-                    meeting.maps_url || mapsSearchUrl(meeting.place),
-                  );
-                })
-              }
-            />
+                  : tr("Tìm địa chỉ trên Google Maps", "Find address on Google Maps")}
+                secondary
+                icon="pin"
+                disabled={a.busy}
+                onPress={openMeetingMap}
+              />
+            )}
             {approved && activeMeeting && (
               <View style={chatStyles.meetingFooter}>
-                {meeting.status === "proposed" && (
-                  <Text style={styles.muted}>
-                    {meeting.proposer_id === session!.user.id
-                      ? tr(
-                          `Đang chờ ${otherName} đồng ý lịch hẹn.`,
-                          `Waiting for ${otherName} to accept.`,
-                        )
-                      : tr(
-                          `${nameOf(meeting.proposer_id)} đang chờ bạn đồng ý lịch hẹn.`,
-                          `${nameOf(meeting.proposer_id)} is waiting for you to accept.`,
-                        )}
-                  </Text>
-                )}
                 <View style={[styles.row, { gap: space.sm }]}>
                   {meeting.status === "proposed" &&
                     meeting.proposer_id !== session!.user.id && (
@@ -594,66 +630,6 @@ function Content({ id }: { id: string }) {
             )}
           </View>
         )}
-
-        {/* Messages */}
-        {!approved && !messages.length && (
-          <View style={chatStyles.systemNotice}>
-            <Text style={[styles.muted, { textAlign: "center" }]}>
-              Chat mở khi yêu cầu được chấp thuận. Lịch sử chỉ hiển thị cho hai
-              bên.
-            </Text>
-          </View>
-        )}
-
-        {approved && !messages.length && (
-          <View style={chatStyles.systemNotice}>
-            <Text style={[styles.muted, { textAlign: "center" }]}>
-              Trao đổi tại đây và bấm nút lịch (+) bên dưới để đề xuất hẹn gặp
-              nhận đồ.
-            </Text>
-          </View>
-        )}
-
-        <View style={{ gap: 12 }}>
-          {messages.map((m) => {
-            const isOwn = m.sender_id === session!.user.id;
-            return (
-              <View
-                key={m.id}
-                style={[
-                  chatStyles.bubble,
-                  isOwn ? chatStyles.ownBubble : chatStyles.otherBubble,
-                ]}
-              >
-                <Text
-                  style={[
-                    chatStyles.senderLabel,
-                    isOwn && { color: colors.ownBubbleSub },
-                  ]}
-                >
-                  {nameOf(m.sender_id)}
-                  {isOwn ? tr(" (bạn)", " (you)") : ""}
-                </Text>
-                <Text
-                  style={[
-                    chatStyles.bubbleBody,
-                    isOwn && { color: colors.onPrimary },
-                  ]}
-                >
-                  {m.body}
-                </Text>
-                <Text
-                  style={[
-                    chatStyles.bubbleTime,
-                    isOwn && { color: colors.ownBubbleSub },
-                  ]}
-                >
-                  {formatMessageTime(m.created_at)}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
 
         {/* Inline Meeting Form */}
         {approved && meetingFormOpen && (
@@ -777,6 +753,66 @@ function Content({ id }: { id: string }) {
           </View>
         )}
 
+        {/* Messages */}
+        {!approved && !messages.length && (
+          <View style={chatStyles.systemNotice}>
+            <Text style={[styles.muted, { textAlign: "center" }]}>
+              Chat mở khi yêu cầu được chấp thuận. Lịch sử chỉ hiển thị cho hai
+              bên.
+            </Text>
+          </View>
+        )}
+
+        {approved && !messages.length && (
+          <View style={chatStyles.systemNotice}>
+            <Text style={[styles.muted, { textAlign: "center" }]}>
+              Trao đổi tại đây và bấm nút lịch (+) bên dưới để đề xuất hẹn gặp
+              nhận đồ.
+            </Text>
+          </View>
+        )}
+
+        <View style={{ gap: 12 }}>
+          {messages.map((m) => {
+            const isOwn = m.sender_id === session!.user.id;
+            return (
+              <View
+                key={m.id}
+                style={[
+                  chatStyles.bubble,
+                  isOwn ? chatStyles.ownBubble : chatStyles.otherBubble,
+                ]}
+              >
+                <Text
+                  style={[
+                    chatStyles.senderLabel,
+                    isOwn && { color: colors.ownBubbleSub },
+                  ]}
+                >
+                  {nameOf(m.sender_id)}
+                  {isOwn ? tr(" (bạn)", " (you)") : ""}
+                </Text>
+                <Text
+                  style={[
+                    chatStyles.bubbleBody,
+                    isOwn && { color: colors.onPrimary },
+                  ]}
+                >
+                  {m.body}
+                </Text>
+                <Text
+                  style={[
+                    chatStyles.bubbleTime,
+                    isOwn && { color: colors.ownBubbleSub },
+                  ]}
+                >
+                  {formatMessageTime(m.created_at)}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
         {/* Handover Action Block embedded in conversation */}
         <Handover
           key={`${id}:${meeting?.id}:${meeting?.status}:${claim.status}`}
@@ -842,31 +878,7 @@ function Content({ id }: { id: string }) {
 
   const sidePanel = (
     <View style={{ gap: space.lg }}>
-      {isDesktop && pendingDecisionBlock}
-
-      {Boolean(evidence) && (
-        <Card>
-          <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-            {isLost
-              ? tr("Thông tin đồ nhặt được", "Found-item details")
-              : tr("Bằng chứng riêng", "Private Proof")}
-          </Text>
-          <Text style={styles.text}>{evidence}</Text>
-          {Boolean(photos.length) && (
-            <View style={styles.row}>
-              {photos.map((p) => (
-                <PrivatePhoto id={p.id} key={p.id} />
-              ))}
-            </View>
-          )}
-          <Text style={styles.muted}>
-            {tr(
-              "Không đưa bằng chứng này vào tin công khai.",
-              "Never share this proof in public reports.",
-            )}
-          </Text>
-        </Card>
-      )}
+      {!reviewingClaim && evidencePanel}
 
       {!owner && ["pending", "approved"].includes(claim.status) && (
         <Button
@@ -953,14 +965,13 @@ function Content({ id }: { id: string }) {
       duration={280}
       style={[
         chatStyles.layout,
-        isDesktop && { flexDirection: "row", alignItems: "flex-start" },
+        twoColumns && { flexDirection: "row", alignItems: "flex-start" },
       ]}
     >
-      {!isDesktop && pendingDecisionBlock}
-      <View style={isDesktop ? { flex: 1.45, minWidth: 0 } : { width: "100%" }}>
+      <View style={twoColumns ? { flex: 1.45, minWidth: 0 } : { width: "100%" }}>
         {chatPanel}
       </View>
-      <View style={isDesktop ? { width: 380, flexShrink: 0 } : { width: "100%" }}>
+      <View style={twoColumns ? { width: 380, flexShrink: 0 } : { width: "100%" }}>
         {sidePanel}
       </View>
     </FadeInView>
