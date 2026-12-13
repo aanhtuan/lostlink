@@ -18,6 +18,8 @@ Supabase riêng: API `http://127.0.0.1:56321`, PostgreSQL `56322`, hộp thư th
 
 Vai trò tài khoản chỉ gồm **Người dùng** và **Quản trị viên**. Mỗi người dùng có thể đăng cả tin mất lẫn tin nhặt. Các khóa `owner`/`claimant` trong tệp demo chỉ định nhân vật của kịch bản thử. Chạy lại `scripts/seed_demo.py` giữ nguyên thông tin đăng nhập và chỉ bỏ hậu tố vai trò ở những tên demo cũ khớp chính xác ID, email và tên mặc định; tên đã tùy chỉnh được giữ nguyên.
 
+Trên Web, mọi tài khoản dùng cùng màn hình đăng nhập `/auth`. Sau khi xác thực, ứng dụng đưa quản trị viên vào `/admin`, còn người dùng thường vào trang chủ. Người chưa đăng nhập mở `/admin` được đưa về màn hình đăng nhập chung. Quyền truy cập và thao tác quản trị vẫn được kiểm tra ở cơ sở dữ liệu.
+
 Theo yêu cầu, script cũng tạo/cập nhật `accound.md` ở gốc dự án, liệt kê email và mật khẩu của bốn tài khoản demo. Tệp chỉ dùng local, có quyền 0600 và nằm trong `.gitignore`; thông tin đăng nhập được lấy từ tệp demo hiện có, không tạo lại mật khẩu.
 
 Terminal dịch vụ:
@@ -85,12 +87,17 @@ insert into public.admins(user_id) values ('UUID-CUA-QUAN-TRI');
 
 Người dùng không thể tự cấp quyền. Trên Web, vào **Tài khoản → Quản trị** để mở `/admin`.
 
-- **Việc cần xử lý:** các ô tổng quan đếm tin bị báo cáo, tranh chấp và khiếu nại đang chờ. Chọn một ô để mở đúng nhóm hồ sơ. Khi xét tin, có thể giữ nguyên tin hoặc ẩn tin và đóng báo cáo trong cùng thao tác. Quản trị viên có liên quan phải để người khác xét.
+- **Tổng quan:** biểu đồ **Lưu lượng hồ sơ** so sánh số tranh chấp và tin bị báo cáo được tiếp nhận với số được xử lý theo ngày, theo giờ Việt Nam. **Tin đăng mới** đếm theo ngày tạo và chia thành **Báo mất** và **Nhặt được**, kể cả tin đã ẩn. Kỳ 7, 14 hoặc 30 ngày áp dụng chung cho cả hai biểu đồ; chọn nút xem số liệu dưới từng biểu đồ để đọc số chính xác. **Cơ cấu việc đang chờ** là ảnh chụp hàng đợi hiện tại, gồm cả khiếu nại chế tài.
+- **Tin đăng:** tìm theo tên, lọc theo loại hoặc hiển thị, rồi chọn tên tin để xem chi tiết hoặc bấm **Ẩn tin / Hiện lại tin**. Khi đổi hiển thị, nhập lý do và xác nhận để lưu nhật ký.
+- **Việc cần xử lý:** tại **Tổng quan**, chọn nhóm để lọc hoặc mở trực tiếp một trong bốn hồ sơ chờ lâu nhất. **Hàng đợi hồ sơ** có hai loại: tin bị báo cáo và tranh chấp bàn giao. Chọn **Xem hồ sơ** để đọc chi tiết, đối chiếu và ra quyết định. Sau khi lưu, hồ sơ vẫn mở để đọc lại kết quả, đồng thời chuyển từ **Đang chờ xử lý** sang **Đã xử lý**. Khiếu nại về chế tài đã ban hành nằm ở mục **Chế tài và khiếu nại**.
+- **Vòng MVP:** người dùng gửi báo cáo về tin đăng hoặc báo chưa nhận đồ trong yêu cầu; quản trị viên mở đúng hồ sơ, xem nội dung, ghi lý do và xác nhận quyết định. Với tin bị báo cáo, có thể giữ nguyên hoặc ẩn tin khi đóng hồ sơ. Với tranh chấp, đối chiếu lịch hẹn và giải trình trước khi đóng hoặc mở lại yêu cầu. Kiểm tra kết quả tại **Đã xử lý** và đối chiếu người thực hiện, lý do trong **Nhật ký**. Quản trị viên có liên quan phải để người khác xét.
 - **Tin đăng:** tìm theo tiêu đề, lọc theo trạng thái ẩn và ẩn/hiện lại có lý do. Không chỉnh sửa nội dung người đăng.
+- **Hạn giải trình:** khi mở tranh chấp, cả hai bên nhận thông báo trong ứng dụng và một hạn chung 48 giờ. Cả hai có thể gửi hoặc cập nhật giải trình trong thời hạn, khi hồ sơ còn mở. Admin chỉ lưu quyết định khi cả hai đã gửi hoặc đã hết hạn. Không suy ra vi phạm từ việc không phản hồi. Hồ sơ đang mở khi cập nhật được gửi thông báo và nhận đủ 48 giờ mới.
+- **Kết quả bàn giao:** chọn **Mở lại yêu cầu** để hai bên hẹn lại, **Đóng: đã xác minh bàn giao** để giữ xác nhận giao đồ có căn cứ, hoặc **Đóng: chưa xác minh được** để kết thúc việc xét mà không ghi nhận người nhận đã nhận đồ. Nếu tin đã đóng vì người giao xác nhận trước đó, tin vẫn đóng để tránh tạo lượt giao trùng. Hai bên thấy kết quả trong yêu cầu; hồ sơ chuyển sang **Đã xử lý** độc lập với kết quả bàn giao.
 - **Chế tài và khiếu nại:** ban hành chế tài từ hồ sơ tranh chấp sau khi ghi căn cứ, lý do, chọn tài khoản và xác nhận cơ hội giải trình của hai bên. Có cảnh cáo, hạn chế tạo yêu cầu 7 ngày hoặc đình chỉ 7 ngày; quản trị viên có thể xét khiếu nại hoặc thu hồi. Khôi phục khóa cũ tại **Tài khoản** chỉ xử lý `profiles.suspended`.
 - **Nhật ký:** kiểm tra người thực hiện, đối tượng, thời điểm và lý do. Người bị đình chỉ vẫn vào được **Tài khoản** của họ để xem hồ sơ và khiếu nại.
 
-**Quản lý tài khoản** mặc định mở danh sách Người dùng. Chọn **Quản trị viên** để xem tài khoản có tên trong danh sách cấp quyền `public.admins`, hoặc **Tất cả vai trò** để xem chung. Mục này không cấp hoặc thu hồi quyền.
+**Quản lý tài khoản** mặc định mở danh sách Người dùng. Tìm theo tên hiển thị hoặc mã tài khoản đầy đủ, rồi chọn **Xem hồ sơ** để xem chế tài gần đây. **Xem chế tài và khiếu nại** lọc các quyết định theo tài khoản đó. Chọn **Quản trị viên** hoặc **Tất cả vai trò** để tìm trong các nhóm khác. Mục này không cấp hoặc thu hồi quyền.
 
 Quản trị viên xem được mốc lịch hẹn, sự kiện bàn giao và giải trình của hồ sơ. Bằng chứng sở hữu gốc, tin nhắn, địa chỉ chính xác và link Google Maps chỉ dành cho hai bên. Admin không duyệt yêu cầu nhận đồ hoặc xác nhận đã giao thay hai bên.
 

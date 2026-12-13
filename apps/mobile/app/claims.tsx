@@ -8,7 +8,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
-import { supabase, unwrap, type Claim } from "../src/client";
+import { claimStatusKey, supabase, unwrap, type Claim } from "../src/client";
 import { breakpoints, font, space, useTheme } from "../src/theme";
 import { Icon } from "../src/icons";
 import { FadeInView } from "../src/motion";
@@ -89,11 +89,18 @@ function ClaimCardItem({ claim }: { claim: Claim }) {
           }}
         >
           <StatusBadge
-            label={stateLabel(claim.status)}
-            tone={statusTone(claim.status)}
+            label={stateLabel(claimStatusKey(claim))}
+            tone={
+              claim.handover_review_state === "pending" ||
+              claim.handover_review_state === "unverified"
+                ? "amber"
+                : statusTone(claim.status)
+            }
             dot
           />
-          <View style={hovered ? { transform: [{ translateX: 3 }] } : undefined}>
+          <View
+            style={hovered ? { transform: [{ translateX: 3 }] } : undefined}
+          >
             <Icon
               name="chevronRight"
               size={18}

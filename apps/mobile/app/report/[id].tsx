@@ -14,6 +14,8 @@ import {
 } from "expo-router";
 import * as Crypto from "expo-crypto";
 import {
+  claimStatusKey,
+  reportStatusKey,
   rpc,
   supabase,
   unwrap,
@@ -154,7 +156,7 @@ function Content({ id }: { id: string }) {
                 dot
               />
               <StatusBadge
-                label={`${stateLabel(report.status)}${report.hidden ? tr(" · Đang ẩn", " · Hidden") : ""}`}
+                label={`${stateLabel(reportStatusKey(report.status, report.return_unverified))}${report.hidden ? tr(" · Đang ẩn", " · Hidden") : ""}`}
                 tone={report.status === "open" ? "neutral" : "amber"}
               />
             </View>
@@ -522,7 +524,7 @@ function Content({ id }: { id: string }) {
                         flex: 1,
                       }}
                     >
-                      {stateLabel(c.status)} · #{c.id.slice(0, 8)}
+                      {stateLabel(claimStatusKey(c))} · #{c.id.slice(0, 8)}
                     </Text>
                     <Icon name="chevronRight" size={16} color={colors.muted} />
                   </Pressable>

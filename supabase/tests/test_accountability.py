@@ -1,6 +1,7 @@
 """Reviewed sanctions, scoped records, and appeals including suspended identities."""
 import concurrent.futures
 import uuid
+from datetime import datetime
 
 import psycopg
 import pytest
@@ -27,6 +28,14 @@ def open_case(users, completed=False):
     rpc(owner, "dispute_claim", {"p_claim_id": c, "p_reason": "Cần xem xét hành vi khi bàn giao đồ theo lịch hẹn."})
     case_id = read(admin, "abuse_reports", f"&claim_id=eq.{c}&resolved=eq.false")[0]["id"]
     return found, lost, c, case_id
+
+
+def respond(case_id, *parties):
+    for party in parties:
+        rpc(party, "submit_case_statement", {
+            "p_case_id": case_id,
+            "p_body": "Tôi cung cấp giải trình và đề nghị xem lại sự việc.",
+        })
 
 
 def review(admin, case_id, target, action="claim_restriction", resolution="reopen", **extra):
@@ -111,6 +120,7 @@ def test_review_requires_evidence_attestation_target_and_admin(users):
     base = {"p_case_id": case_id, "p_resolution": "reopen", "p_target": recipient["id"], "p_action": "suspension", "p_reason": "Lý do quyết định được lưu để xem xét.", "p_findings": "Căn cứ xác minh được lưu trong hồ sơ.", "p_heard_both": True}
     for actor in (owner, recipient, outsider):
         rpc(actor, "review_case", base, ok=False)
+    respond(case_id, owner, recipient)
     for override in ({"p_heard_both": False}, {"p_heard_both": None}, {"p_reason": ""}, {"p_findings": ""}, {"p_target": outsider["id"]}, {"p_target": admin["id"]}, {"p_resolution": None}, {"p_action": None}):
         rpc(admin, "review_case", {**base, **override}, ok=False)
     assert read(admin, "account_sanctions", f"&case_id=eq.{case_id}") == []
@@ -122,6 +132,7 @@ def test_review_requires_evidence_attestation_target_and_admin(users):
 def test_claim_restriction_server_enforced_and_revocable(users):
     owner, recipient, _, admin = users
     _, _, c, case_id = open_case(users)
+    respond(case_id, owner, recipient)
     review(admin, case_id, recipient["id"])
     assert rpc(recipient, "is_active")  # Restriction preserves coordination.
     assert read(recipient, "claims", f"&id=eq.{c}")[0]["status"] == "approved"
@@ -139,6 +150,7 @@ def test_claim_restriction_server_enforced_and_revocable(users):
 def test_suspension_keeps_case_and_appeal_available(users):
     owner, recipient, outsider, admin = users
     _, _, _, case_id = open_case(users)
+    respond(case_id, owner, recipient)
     review(admin, case_id, recipient["id"], "suspension")
     assert not rpc(recipient, "is_active")
     assert read(recipient, "reports") == []
@@ -162,9 +174,11 @@ def test_suspension_keeps_case_and_appeal_available(users):
 def test_warning_and_expiry_have_no_extra_automatic_punishment(users):
     owner, recipient, _, admin = users
     _, _, _, case_id = open_case(users)
+    respond(case_id, owner, recipient)
     review(admin, case_id, recipient["id"], "warning")
     assert claim(recipient, report(owner))
     _, _, _, case2 = open_case(users)
+    respond(case2, owner, recipient)
     review(admin, case2, recipient["id"], "suspension")
     assert not rpc(recipient, "is_active")
     with psycopg.connect(DB) as db:
@@ -176,10 +190,15 @@ def test_warning_and_expiry_have_no_extra_automatic_punishment(users):
 def test_completed_case_close_preserves_return_and_reopen_is_explicit(users):
     owner, recipient, _, admin = users
     found, lost, c, case_id = open_case(users, completed=True)
-    review(admin, case_id, recipient["id"], "none", "close")
+    respond(case_id, owner, recipient)
+    review(admin, case_id, recipient["id"], "none", "close_confirmed")
+    assert rpc(admin, "case_record", {"p_case_id": case_id})["case"]["handover_finding"] == "confirmed"
+    assert not read(owner, "reports", f"&id=eq.{found}")[0]["return_unverified"]
+    assert read(owner, "claims", f"&id=eq.{c}")[0]["handover_review_state"] == "confirmed"
     assert read(owner, "reports", f"&id=eq.{found}")[0]["status"] == "returned"
     rpc(recipient, "dispute_claim", {"p_claim_id": c, "p_reason": "Có thông tin mới cần mở lại việc bàn giao để kiểm tra."})
     case2 = read(admin, "abuse_reports", f"&claim_id=eq.{c}&resolved=eq.false")[0]["id"]
+    respond(case2, owner, recipient)
     review(admin, case2, recipient["id"], "none", "reopen")
     assert read(owner, "claims", f"&id=eq.{c}")[0]["status"] == "approved"
     assert read(owner, "reports", f"&id=eq.{found}")[0]["status"] == "open"
@@ -188,8 +207,9 @@ def test_completed_case_close_preserves_return_and_reopen_is_explicit(users):
 
 
 def test_concurrent_review_applies_only_once_and_audits(users):
-    _, recipient, _, admin = users
+    owner, recipient, _, admin = users
     _, _, _, case_id = open_case(users)
+    respond(case_id, owner, recipient)
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(lambda _: review(admin, case_id, recipient["id"], "warning"), range(2)))
     assert len(read(admin, "account_sanctions", f"&case_id=eq.{case_id}")) == 1
@@ -201,8 +221,9 @@ def test_involved_admin_cannot_judge_and_legacy_suspended_can_appeal(users):
     _, _, _, case_id = open_case(users)
     with psycopg.connect(DB) as db:
         db.execute("insert into admins(user_id) values(%s)", (owner["id"],))
+    respond(case_id, owner, recipient)
     try:
-        rpc(owner, "review_case", {"p_case_id": case_id, "p_resolution": "close", "p_target": recipient["id"], "p_action": "warning", "p_reason": "Không được tự xét vụ việc có liên quan.", "p_findings": "Đã đọc thông tin của cả hai phía.", "p_heard_both": True}, ok=False)
+        rpc(owner, "review_case", {"p_case_id": case_id, "p_resolution": "close_unverified", "p_target": recipient["id"], "p_action": "warning", "p_reason": "Không được tự xét vụ việc có liên quan.", "p_findings": "Đã đọc thông tin của cả hai phía.", "p_heard_both": True}, ok=False)
     finally:
         with psycopg.connect(DB) as db:
             db.execute("delete from admins where user_id=%s", (owner["id"],))
@@ -213,3 +234,38 @@ def test_involved_admin_cannot_judge_and_legacy_suspended_can_appeal(users):
     assert rpc(recipient, "case_record", {"p_case_id": case_id})
     sanction = rpc(recipient, "my_accountability")["sanctions"][0]
     rpc(recipient, "appeal_sanction", {"p_sanction_id": sanction["id"], "p_body": "Tôi cần giải trình dù tài khoản đang bị khóa cũ."})
+
+
+def test_expired_case_can_close_unverified_without_releasing_inventory(users):
+    owner, recipient, outsider, admin = users
+    found, lost, c, case_id = open_case(users, completed=True)
+    record = rpc(admin, "case_record", {"p_case_id": case_id})["case"]
+    delta = datetime.fromisoformat(record["response_due_at"]) - datetime.fromisoformat(record["created_at"])
+    assert 172799 < delta.total_seconds() < 172801
+    for party in (owner, recipient):
+        notes = read(party, "notifications", f"&claim_id=eq.{c}")
+        assert sum("48 giờ" in n["title"] for n in notes) == 1
+    assert read(recipient, "claims", f"&id=eq.{c}")[0]["handover_review_state"] == "pending"
+    respond(case_id, owner)
+    args = {"p_case_id": case_id, "p_resolution": "close_unverified", "p_target": None,
+            "p_action": "none", "p_reason": "Không đủ căn cứ để xác minh việc bàn giao.",
+            "p_findings": "Một bên đã giải trình và đã đối chiếu thông tin lịch hẹn.", "p_heard_both": False}
+    blocked = rpc(admin, "review_case", args, ok=False)
+    assert "48 giờ" in blocked.text
+    rpc(owner, "dispute_claim", {"p_claim_id": c, "p_reason": "Nội dung bổ sung vào báo cáo hiện có."})
+    assert rpc(admin, "case_record", {"p_case_id": case_id})["case"]["response_due_at"] == record["response_due_at"]
+    with psycopg.connect(DB) as db:
+        db.execute("update public.abuse_reports set response_due_at=now()-interval '1 second' where id=%s", (case_id,))
+    late = rpc(recipient, "submit_case_statement", {"p_case_id": case_id, "p_body": "Giải trình sau khi hết hạn."}, ok=False)
+    assert "hết hạn" in late.text
+    rpc(admin, "review_case", {**args, "p_resolution": "close"}, ok=False)
+    rpc(admin, "review_case", args)
+    closed = rpc(recipient, "case_record", {"p_case_id": case_id})["case"]
+    assert closed["resolved"] and closed["handover_finding"] == "unverified"
+    claim_row = read(recipient, "claims", f"&id=eq.{c}")[0]
+    assert claim_row["status"] == "completed" and claim_row["handover_review_state"] == "unverified"
+    for rid in (found, lost):
+        post = read(outsider, "reports", f"&id=eq.{rid}")[0]
+        assert post["status"] == "returned" and post["return_unverified"]
+    assert read(admin, "account_sanctions", f"&case_id=eq.{case_id}") == []
+    assert read(outsider, "claims", f"&id=eq.{c}") == []

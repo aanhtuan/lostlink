@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
 import { rpc } from "./client";
@@ -34,6 +34,8 @@ type Case = {
   decision_reason?: string;
   findings?: string;
   resolution?: string;
+  response_due_at?: string | null;
+  handover_finding?: "confirmed" | "unverified" | null;
 };
 export type AccountSummary = {
   display_name: string;
@@ -44,6 +46,7 @@ export type AccountSummary = {
 };
 type Record = {
   case: Case;
+  claim_status?: string;
   participants: { id: string; display_name: string }[];
   statements: { user_id: string; body: string }[];
   meetings: { place?: string; scheduled_at: string; status: string }[];
@@ -72,50 +75,128 @@ const eventName: { [key: string]: string } = {
   invalidated: "Đã vô hiệu mã theo lịch hẹn",
 };
 
+const resolutions = [
+  { value: "reopen", label: "Mở lại yêu cầu" },
+  { value: "close_confirmed", label: "Đóng: đã xác minh bàn giao" },
+  { value: "close_unverified", label: "Đóng: chưa xác minh được" },
+] as const;
+type Resolution = (typeof resolutions)[number]["value"];
+
 export function CaseRecord({
   caseId,
   admin = false,
-  summary,
+  title,
+  autoOpen = false,
   onChanged,
 }: {
   caseId: string;
   admin?: boolean;
-  summary?: { title: string; reason: string; details: string };
+  title?: string;
+  autoOpen?: boolean;
   onChanged?: () => Promise<void>;
 }) {
   const { session } = useSession();
   const styles = useStyles();
   const [record, setRecord] = useState<Record | null>(null);
+  const [initial, setInitial] = useState<"loading" | "error" | "done">(
+    autoOpen ? "loading" : "done",
+  );
+  useEffect(() => {
+    if (!autoOpen) return;
+    let active = true;
+    void rpc<Record>("case_record", { p_case_id: caseId }).then(
+      (value) => {
+        if (active) {
+          setRecord(value);
+          setInitial("done");
+        }
+      },
+      () => {
+        if (active) setInitial("error");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [autoOpen, caseId]);
   const [statement, setStatement] = useState("");
   const [findings, setFindings] = useState("");
   const [reason, setReason] = useState("");
   const [target, setTarget] = useState("");
   const [action, setAction] = useState("none");
-  const [resolution, setResolution] = useState("reopen");
+  const [resolution, setResolution] = useState<Resolution | null>(null);
+  const [clock, setClock] = useState(Date.now);
+  const deadline = Date.parse(record?.case.response_due_at ?? "");
+  useEffect(() => {
+    const delay = deadline - Date.now();
+    if (!Number.isFinite(delay) || record?.case.resolved) return;
+    const timer = setTimeout(() => setClock(Date.now()), Math.max(0, delay) + 100);
+    return () => clearTimeout(timer);
+  }, [deadline, record?.case.resolved]);
   const [heardBoth, setHeardBoth] = useState(false);
   const [preview, setPreview] = useState(false);
   const [notice, setNotice] = useState("");
   const a = useAction();
   async function load() {
     setRecord(await rpc<Record>("case_record", { p_case_id: caseId }));
+    setClock(Date.now());
+    setInitial("done");
   }
   const party = record?.participants.some((p) => p.id === session?.user.id);
+  const hasDeadline = Number.isFinite(deadline);
+  const deadlineExpired = hasDeadline && deadline <= clock;
+  const answered =
+    record?.participants.filter((p) =>
+      record.statements.some((s) => s.user_id === p.id),
+    ).length ?? 0;
+  const canReview = hasDeadline && (deadlineExpired || answered === 2);
+  const completed = record?.claim_status === "completed";
+  const consequence =
+    resolution === "reopen"
+      ? "Hai bên sẽ hẹn lại. Xác nhận giao đồ cũ không còn hiệu lực."
+      : resolution === "close_confirmed"
+        ? "Giữ kết quả giao trả. Hai bên sẽ thấy quản trị viên đã xác minh việc bàn giao."
+        : resolution === "close_unverified"
+          ? completed
+            ? "Hai bên sẽ thấy Chưa xác minh được bàn giao. Tin vẫn đóng để tránh giao trùng."
+            : "Yêu cầu này sẽ đóng mà không ghi nhận đã giao đồ."
+          : "";
   return (
     <View testID={`case-${caseId}`}>
       <Card>
         <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
-          {summary?.title ?? "Hồ sơ bàn giao"}
+          {title ?? "Hồ sơ bàn giao"}
         </Text>
-        {summary && <Text style={styles.muted}>{summary.details}</Text>}
-        {summary && !record && <Text style={styles.text}>{summary.reason}</Text>}
-        <Button
-          title={record ? "Làm mới hồ sơ" : "Mở hồ sơ và giải trình"}
-          secondary
-          disabled={a.busy}
-          onPress={() => a.run(load)}
-        />
+        {initial === "loading" ? (
+          <Text accessibilityRole="status" style={styles.muted}>
+            Đang tải lịch hẹn và giải trình…
+          </Text>
+        ) : (
+          <>
+            {initial === "error" && (
+              <ErrorText error="Chưa tải được lịch hẹn và giải trình." />
+            )}
+            <View style={{ alignItems: "flex-start" }}>
+              <Button
+                title={
+                  record
+                    ? "Làm mới hồ sơ"
+                    : autoOpen
+                      ? "Thử tải lại hồ sơ"
+                      : "Mở hồ sơ và giải trình"
+                }
+                secondary
+                disabled={a.busy}
+                onPress={() => a.run(load)}
+              />
+            </View>
+          </>
+        )}
         {record && (
           <>
+            {autoOpen && (
+              <Text style={styles.label}>Báo cáo và thông tin đối chiếu</Text>
+            )}
             <Text style={styles.text}>{record.case.reason}</Text>
             <Text style={styles.muted}>
               {record.case.resolved
@@ -144,43 +225,63 @@ export function CaseRecord({
               </Text>
             ))}
             <Text style={styles.label}>Giải trình của hai bên</Text>
-            {!record.statements.length && (
-              <Text style={styles.muted}>
-                Chưa có giải trình. Không mặc định bên chưa phản hồi là có lỗi.
-              </Text>
+            {!record.case.resolved && hasDeadline && (
+              <View style={{ gap: 4 }}>
+                <Text style={styles.text}>
+                  Hạn giải trình: {new Date(deadline).toLocaleString("vi-VN")}
+                </Text>
+                <Text accessibilityRole="status" style={styles.muted}>
+                  {deadlineExpired
+                    ? "Đã hết hạn nhận giải trình."
+                    : `Đã nhận ${answered}/2 giải trình.`}
+                  {admin &&
+                    (canReview
+                      ? " Có thể ra quyết định."
+                      : " Chờ cả hai bên phản hồi hoặc hết hạn 48 giờ.")}
+                </Text>
+                <Text style={styles.muted}>
+                  Không phản hồi không đồng nghĩa với vi phạm.
+                </Text>
+              </View>
             )}
-            {record.statements.map((s) => (
-              <Text key={s.user_id} style={styles.text}>
-                {record.participants.find((p) => p.id === s.user_id)
-                  ?.display_name || "Người dùng"}
-                : {s.body}
-              </Text>
-            ))}
-            {party && !record.case.resolved && (
-              <>
-                <Field
-                  label="Giải trình của bạn (10–2000 ký tự)"
-                  value={statement}
-                  onChangeText={setStatement}
-                  multiline
-                  maxLength={2000}
-                />
-                <Button
-                  title="Gửi / cập nhật giải trình"
-                  disabled={a.busy || statement.trim().length < 10}
-                  onPress={() =>
-                    a.run(async () => {
-                      await rpc("submit_case_statement", {
-                        p_case_id: caseId,
-                        p_body: statement,
-                      });
-                      setNotice("Đã lưu giải trình của bạn.");
-                      await load();
-                    })
-                  }
-                />
-              </>
-            )}
+            {record.participants.map((p) => {
+              const response = record.statements.find(
+                (s) => s.user_id === p.id,
+              );
+              return (
+                <Text key={p.id} style={response ? styles.text : styles.muted}>
+                  {p.display_name}: {response?.body ?? "Chưa gửi giải trình"}
+                </Text>
+              );
+            })}
+            {party &&
+              !record.case.resolved &&
+              hasDeadline &&
+              !deadlineExpired && (
+                <>
+                  <Field
+                    label="Giải trình của bạn (10–2000 ký tự)"
+                    value={statement}
+                    onChangeText={setStatement}
+                    multiline
+                    maxLength={2000}
+                  />
+                  <Button
+                    title="Gửi / cập nhật giải trình"
+                    disabled={a.busy || statement.trim().length < 10}
+                    onPress={() =>
+                      a.run(async () => {
+                        await rpc("submit_case_statement", {
+                          p_case_id: caseId,
+                          p_body: statement,
+                        });
+                        setNotice("Đã lưu giải trình của bạn.");
+                        await load();
+                      })
+                    }
+                  />
+                </>
+              )}
             {record.case.resolved && (
               <>
                 <Text style={styles.text}>Căn cứ: {record.case.findings}</Text>
@@ -190,7 +291,11 @@ export function CaseRecord({
                 <Text style={styles.muted}>
                   {record.case.resolution === "reopen"
                     ? "Mở lại yêu cầu; cần hẹn lại trước khi giao đồ."
-                    : "Đã đóng hồ sơ. Lịch sử bàn giao được giữ lại."}
+                    : record.case.handover_finding === "confirmed"
+                      ? "Đã đóng hồ sơ. Quản trị viên đã xác minh việc bàn giao."
+                      : record.case.handover_finding === "unverified"
+                        ? "Đã đóng hồ sơ. Chưa xác minh được bàn giao."
+                        : "Đã đóng hồ sơ. Lịch sử bàn giao được giữ lại."}
                 </Text>
               </>
             )}
@@ -201,6 +306,17 @@ export function CaseRecord({
             )}
             {admin && !party && !record.case.resolved && (
               <>
+                <Text
+                  accessibilityRole="header"
+                  aria-level={4}
+                  style={styles.h2}
+                >
+                  Ra quyết định
+                </Text>
+                <Text style={styles.muted}>
+                  Đối chiếu thông tin ở trên, chọn cách xử lý và xem lại trước
+                  khi lưu.
+                </Text>
                 <Field
                   label="Căn cứ đã xác minh"
                   value={findings}
@@ -222,21 +338,23 @@ export function CaseRecord({
                   maxLength={2000}
                 />
                 <View style={styles.row}>
-                  {[
-                    { value: "reopen", label: "Mở lại yêu cầu" },
-                    { value: "close", label: "Đóng hồ sơ" },
-                  ].map((x) => (
-                    <Button
-                      key={x.value}
-                      title={`${resolution === x.value ? "Đã chọn: " : ""}${x.label}`}
-                      secondary
-                      onPress={() => {
-                        setResolution(x.value);
-                        setPreview(false);
-                      }}
-                    />
-                  ))}
+                  {resolutions
+                    .filter((x) => completed || x.value !== "close_confirmed")
+                    .map((x) => (
+                      <Button
+                        key={x.value}
+                        title={`${resolution === x.value ? "Đã chọn: " : ""}${x.label}`}
+                        secondary
+                        onPress={() => {
+                          setResolution(x.value);
+                          setPreview(false);
+                        }}
+                      />
+                    ))}
                 </View>
+                {consequence && !preview && (
+                  <Text style={styles.muted}>{consequence}</Text>
+                )}
                 <Text style={styles.label}>
                   Xử lý tài khoản sau khi xem xét
                 </Text>
@@ -286,6 +404,8 @@ export function CaseRecord({
                   secondary
                   disabled={
                     a.busy ||
+                    !canReview ||
+                    !resolution ||
                     findings.trim().length < 10 ||
                     reason.trim().length < 10 ||
                     (action !== "none" && (!target || !heardBoth))
@@ -294,22 +414,26 @@ export function CaseRecord({
                 />
                 {preview && (
                   <>
+                    <Text
+                      accessibilityRole="header"
+                      aria-level={4}
+                      style={styles.label}
+                    >
+                      Kết quả sẽ gửi cho hai bên
+                    </Text>
+                    <Text style={styles.text}>{consequence}</Text>
                     <Text style={styles.text}>
-                      Sẽ{" "}
-                      {resolution === "reopen"
-                        ? "mở lại yêu cầu"
-                        : "đóng hồ sơ"}
-                      ; {actionName(action)}
+                      {actionName(action)}
                       {target && action !== "none"
-                        ? ` với ${record.participants.find((p) => p.id === target)?.display_name}`
-                        : ""}
-                      . Người bị xử lý có quyền khiếu nại.
+                        ? ` với ${record.participants.find((p) => p.id === target)?.display_name}. Người bị xử lý có quyền khiếu nại.`
+                        : "."}
                     </Text>
                     <Button
                       title="Lưu quyết định đã xem xét"
-                      disabled={a.busy}
+                      disabled={a.busy || !canReview || !resolution}
                       onPress={() =>
                         a.run(async () => {
+                          if (!resolution) return;
                           await rpc("review_case", {
                             p_case_id: caseId,
                             p_resolution: resolution,
@@ -323,8 +447,30 @@ export function CaseRecord({
                           setNotice(
                             "Đã lưu quyết định và thông báo cho hai bên.",
                           );
-                          await load();
+                          setRecord(
+                            (previous) =>
+                              previous && {
+                                ...previous,
+                                case: {
+                                  ...previous.case,
+                                  resolved: true,
+                                  resolution:
+                                    resolution === "reopen"
+                                      ? "reopen"
+                                      : "close",
+                                  handover_finding:
+                                    resolution === "close_confirmed"
+                                      ? "confirmed"
+                                      : resolution === "close_unverified"
+                                        ? "unverified"
+                                        : null,
+                                  findings: findings.trim(),
+                                  decision_reason: reason.trim(),
+                                },
+                              },
+                          );
                           await onChanged?.();
+                          await load();
                         })
                       }
                     />
@@ -457,8 +603,8 @@ export function AccountAccountability({ claimId }: { claimId?: string }) {
             </Text>
             <Text style={styles.text}>
               {tr(
-                "Sau khi xem xét căn cứ và cho hai bên cơ hội giải trình, quản trị viên có thể cảnh cáo, hạn chế tạo yêu cầu nhận đồ 7 ngày hoặc đình chỉ hoạt động 7 ngày. Không phạt tiền. Bạn vẫn xem được hồ sơ và khiếu nại khi bị đình chỉ.",
-                "After reviewing findings and giving both sides a chance to respond, administrators may issue a warning, a 7-day claim restriction, or a 7-day suspension. No monetary fines. Case records and appeals remain accessible during suspension.",
+                "Hai bên có 48 giờ để giải trình. Sau khi cả hai đã phản hồi hoặc hết hạn, quản trị viên có thể cảnh cáo, hạn chế tạo yêu cầu nhận đồ 7 ngày hoặc đình chỉ hoạt động 7 ngày. Không phạt tiền. Bạn vẫn xem được hồ sơ và khiếu nại khi bị đình chỉ.",
+                "Both parties have 48 hours to respond. After both respond or the deadline passes, administrators may issue a warning, a 7-day claim restriction, or a 7-day suspension. No monetary fines. Case records and appeals remain accessible during suspension.",
               )}
             </Text>
             {data?.suspended && (

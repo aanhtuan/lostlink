@@ -31,6 +31,8 @@ import {
   unreadNotificationText,
   useUnreadNotifications,
 } from "../src/unreadNotifications";
+import { supabase } from "../src/client";
+import { Button, ErrorText, useAction } from "../src/ui";
 
 const links = [
   {
@@ -644,6 +646,51 @@ function Header() {
   );
 }
 
+function AdminHeader() {
+  const { session } = useSession();
+  const { colors } = useTheme();
+  const { tr } = useI18n();
+  const { width } = useWindowDimensions();
+  const nav = useNavStyles(colors);
+  const signOut = useAction();
+  return (
+    <SafeAreaView edges={["top"]} style={nav.header}>
+      <View style={[nav.headerInner, { paddingHorizontal: space.lg }]}>
+        <View style={nav.brand}>
+          <Icon name="shield" size={18} color={colors.emerald} />
+          <Text style={nav.brandText}>LostLink</Text>
+        </View>
+        {session && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: space.sm,
+            }}
+          >
+            <ThemeSwitcher compact={width < breakpoints.mobile} />
+            <Button
+              title={tr("Đăng xuất", "Sign out")}
+              secondary
+              loading={signOut.busy}
+              minHeight={44}
+              onPress={() =>
+                signOut.run(async () => {
+                  const { error } = await supabase.auth.signOut({
+                    scope: "local",
+                  });
+                  if (error) throw error;
+                })
+              }
+            />
+          </View>
+        )}
+      </View>
+      <ErrorText error={signOut.error} />
+    </SafeAreaView>
+  );
+}
+
 function Navigation() {
   const { session } = useSession();
   const { count } = useUnreadNotifications();
@@ -651,6 +698,7 @@ function Navigation() {
   const nav = useNavStyles(colors);
   const { width } = useWindowDimensions();
   const path = usePathname();
+  const adminPage = Platform.OS === "web" && path === "/admin";
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={isDark ? "light" : "dark"} />
@@ -660,21 +708,31 @@ function Navigation() {
           header: () => <Header />,
           contentStyle: { backgroundColor: colors.bg },
         }}
-      />
-      {session && width < breakpoints.desktop && path !== "/auth" && (
-        <SafeAreaView edges={["bottom"]} style={nav.bottom}>
-          <View style={nav.bottomInner}>
-            {links.map((item) => (
-              <NavigationLink
-                key={item.href}
-                item={item}
-                mobile
-                unreadCount={item.href === "/notifications" ? count : 0}
-              />
-            ))}
-          </View>
-        </SafeAreaView>
-      )}
+      >
+        {Platform.OS === "web" && (
+          <Stack.Screen
+            name="admin"
+            options={{ header: () => <AdminHeader /> }}
+          />
+        )}
+      </Stack>
+      {session &&
+        !adminPage &&
+        width < breakpoints.desktop &&
+        path !== "/auth" && (
+          <SafeAreaView edges={["bottom"]} style={nav.bottom}>
+            <View style={nav.bottomInner}>
+              {links.map((item) => (
+                <NavigationLink
+                  key={item.href}
+                  item={item}
+                  mobile
+                  unreadCount={item.href === "/notifications" ? count : 0}
+                />
+              ))}
+            </View>
+          </SafeAreaView>
+        )}
     </View>
   );
 }

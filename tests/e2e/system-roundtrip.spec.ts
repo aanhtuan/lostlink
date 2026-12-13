@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
+import { signInAdmin } from "./admin-sign-in";
 import { randomBytes, randomUUID } from "node:crypto";
 
 // Privileged setup is restricted to disposable local Auth identities.
@@ -19,6 +20,7 @@ if (
     "http://127.0.0.1:56321",
     "http://localhost:56321",
     "http://127.0.0.1:57321",
+    "http://127.0.0.1:59321",
   ].includes(cfg.SUPABASE_URL)
 )
   throw new Error("Local LostLink tests only");
@@ -241,7 +243,7 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
     await test.step("Publish and link both reports using private ownership evidence", async () => {
       await login(holder, holderUser);
       await login(recipient, recipientUser);
-      await login(admin, demo.admin);
+      await signInAdmin(admin, demo.admin);
       const lostTitle = `Ví thất lạc vòng hệ thống ${tag}`;
       lostId = await publish(recipient, "LOST", lostTitle);
       foundId = await publish(
@@ -390,10 +392,11 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
       await admin
         .getByRole("button", { name: "Xem tranh chấp bàn giao", exact: true })
         .click();
-      const record = admin.getByTestId(`case-${caseId}`);
-      await record
-        .getByRole("button", { name: "Mở hồ sơ và giải trình", exact: true })
+      await admin
+        .getByTestId(`admin-queue-${caseId}`)
+        .getByRole("button", { name: /^Xem hồ sơ:/ })
         .click();
+      const record = admin.getByTestId(`case-${caseId}`);
       await expect(
         record.getByText(recipientStatement, { exact: false }),
       ).toBeVisible();
@@ -422,12 +425,9 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
         .fill(
           "Mở lại yêu cầu và đình chỉ demo để kiểm thử quyền khiếu nại; hai bên sẽ giao lại sau xét lại.",
         );
-      await expect(
-        record.getByRole("button", {
-          name: "Đã chọn: Mở lại yêu cầu",
-          exact: true,
-        }),
-      ).toBeVisible();
+      await record
+        .getByRole("button", { name: "Mở lại yêu cầu", exact: true })
+        .click();
       await record
         .getByRole("button", { name: "Đình chỉ hoạt động 7 ngày", exact: true })
         .click();
@@ -447,7 +447,10 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
         .getByRole("button", { name: "Xem lại quyết định", exact: true })
         .click();
       await expect(
-        record.getByText("Sẽ mở lại yêu cầu;", { exact: false }),
+        record.getByText(
+          "Hai bên sẽ hẹn lại. Xác nhận giao đồ cũ không còn hiệu lực.",
+          { exact: false },
+        ),
       ).toBeVisible();
       await record
         .getByRole("button", { name: "Lưu quyết định đã xem xét", exact: true })
@@ -534,6 +537,9 @@ test("one claim: publish, chat, deliver, dispute, reviewed sanction, appeal, rev
       await sanction
         .getByRole("button", { name: "Xác nhận kết quả xét lại", exact: true })
         .click();
+      await expect(
+        admin.getByRole("status").filter({ hasText: /Đã lưu kết quả xét lại/ }),
+      ).toBeVisible();
       await expect(sanction).toHaveCount(0);
       await holder
         .getByRole("button", { name: "Làm mới hồ sơ tài khoản", exact: true })

@@ -396,7 +396,7 @@ function Discovery() {
     let q = supabase
       .from("reports")
       .select(
-        "id,title,kind,category,area,description,status,owner_id,occurred_at,ai_status,hidden",
+        "id,title,kind,category,area,description,status,owner_id,occurred_at,ai_status,hidden,return_unverified",
         { count: "exact" },
       )
       .order("created_at", { ascending: false })

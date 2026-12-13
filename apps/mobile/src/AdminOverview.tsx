@@ -1,13 +1,35 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import {
+  CaseActivityChart,
+  PendingBreakdown,
+  PostActivityChart,
+} from "./AdminCaseCharts";
 import { Icon, type IconName } from "./icons";
 import { font, radius, space, useTheme } from "./theme";
-import { Card, useI18n, useStyles } from "./ui";
+import { Card, Chips, useI18n, useStyles } from "./ui";
+
+const periods = { "7": "7 ngày", "14": "14 ngày", "30": "30 ngày" };
 
 const metrics = [
-  { key: "disputes", label: "Tranh chấp bàn giao", icon: "handshake" },
-  { key: "complaints", label: "Tin bị báo cáo", icon: "documents" },
-  { key: "appeals", label: "Khiếu nại", icon: "shield" },
+  {
+    key: "disputes",
+    label: "Tranh chấp bàn giao",
+    icon: "handshake",
+    detail: "Đối chiếu lịch hẹn và giải trình",
+  },
+  {
+    key: "complaints",
+    label: "Tin bị báo cáo",
+    icon: "documents",
+    detail: "Xem xét giữ nguyên hoặc ẩn tin",
+  },
+  {
+    key: "appeals",
+    label: "Khiếu nại",
+    icon: "shield",
+    detail: "Xét lại chế tài đã ban hành",
+  },
 ] as const;
 export type OverviewMetric = (typeof metrics)[number]["key"];
 
@@ -25,10 +47,22 @@ type Activity = {
 };
 type Snapshot<T> = {
   version: number;
+  checkedAt: number;
   counts: (number | null)[];
   cases: T[] | null;
   activity: Activity[] | null;
 };
+
+function waitTime(createdAt: string, checkedAt: number) {
+  const minutes = Math.max(
+    0,
+    Math.floor((checkedAt - Date.parse(createdAt)) / 60000),
+  );
+  if (minutes < 1) return "Vừa tiếp nhận";
+  if (minutes < 60) return `Chờ ${minutes} phút`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `Chờ ${hours} giờ` : `Chờ ${Math.floor(hours / 24)} ngày`;
+}
 
 export function AdminOverview<T extends PendingCase>({
   version,
@@ -53,6 +87,7 @@ export function AdminOverview<T extends PendingCase>({
   const { width } = useWindowDimensions();
   const sideBySide = width >= 1120;
   const compact = width < 610;
+  const [days, setDays] = useState("7");
   const [result, setResult] = useState<Snapshot<T>>();
   useEffect(() => {
     let active = true;
@@ -66,6 +101,7 @@ export function AdminOverview<T extends PendingCase>({
       if (active)
         setResult({
           version,
+          checkedAt: Date.now(),
           counts: value(counts)?.map(value) ?? metrics.map(() => null),
           cases: value(cases),
           activity: value(activity),
@@ -93,93 +129,96 @@ export function AdminOverview<T extends PendingCase>({
   return (
     <>
       <View style={{ gap: space.xs }}>
+        <Text style={[styles.label, { color: colors.emerald }]}>
+          ĐIỀU HÀNH · LOSTLINK
+        </Text>
         <Text accessibilityRole="header" aria-level={2} style={styles.title}>
           Tổng quan vận hành
         </Text>
         <Text style={styles.muted}>
-          Theo dõi hồ sơ đang chờ và những thao tác mới nhất trên LostLink.
+          Theo dõi hồ sơ và mở ngay những việc cần xử lý.
         </Text>
       </View>
 
-      <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
-        <View
-          style={{
-            padding: space.lg,
-            borderBottomWidth: 1,
-            borderColor: colors.line,
-            backgroundColor: colors.emeraldSoft,
-            gap: space.md,
-            flexDirection: compact ? "column" : "row",
-            justifyContent: "space-between",
-            alignItems: compact ? "flex-start" : "center",
-          }}
-        >
-          <View style={{ gap: space.xs, flexShrink: 1 }}>
-            <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
-              Khối lượng chờ xử lý
+      <View
+        style={{ flexDirection: compact ? "column" : "row", gap: space.md }}
+      >
+        {metrics.map(({ key, label, icon, detail }, index) => {
+          const count = counts?.[index];
+          const quantity = (
+            <Text
+              nativeID={`admin-metric-${key}`}
+              style={{
+                fontFamily: font.mono,
+                color: colors.ink,
+                fontSize: compact ? 20 : 28,
+                lineHeight: compact ? 26 : 34,
+              }}
+              accessibilityLabel={
+                count === null
+                  ? "Không tải được số lượng"
+                  : count === undefined
+                    ? "Đang tải số lượng"
+                    : `${count} việc đang chờ`
+              }
+            >
+              {count?.toLocaleString(dateLocale) ?? "—"}
             </Text>
-            <Text style={styles.muted}>
-              Báo cáo, tranh chấp và khiếu nại trên toàn hệ thống
-            </Text>
-          </View>
-          <Text
-            accessibilityRole="status"
-            style={[styles.label, { color: colors.ink }]}
-          >
-            {!snapshot
-              ? "Đang cập nhật…"
-              : total === undefined
-                ? "Chưa có đủ số liệu"
-                : `${total.toLocaleString(dateLocale)} hồ sơ đang chờ`}
-          </Text>
-        </View>
-        <View style={{ flexDirection: compact ? "column" : "row" }}>
-          {metrics.map(({ key, label, icon }, index) => {
-            const count = counts?.[index];
-            return (
-              <View
-                key={key}
-                style={{
-                  flex: compact ? undefined : 1,
-                  minWidth: 0,
-                  borderColor: colors.line,
-                  borderTopWidth: compact && index > 0 ? 1 : 0,
-                  borderLeftWidth: !compact && index > 0 ? 1 : 0,
-                }}
+          );
+          return (
+            <Card
+              key={key}
+              style={{
+                flex: compact ? undefined : 1,
+                minWidth: 0,
+                padding: 0,
+                gap: 0,
+                overflow: "hidden",
+              }}
+            >
+              <OverviewLink
+                label={`Xem ${label.toLocaleLowerCase("vi-VN")}`}
+                onPress={() => onOpenQueue(key)}
+                descriptionId={`admin-metric-${key}`}
               >
-                <OverviewLink
-                  label={`Xem ${label.toLocaleLowerCase("vi-VN")}`}
-                  onPress={() => onOpenQueue(key)}
-                  descriptionId={`admin-metric-${key}`}
-                >
-                  <Glyph icon={icon} pending={count != null && count > 0} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.label}>{label}</Text>
-                    <Text
-                      nativeID={`admin-metric-${key}`}
-                      style={{
-                        fontFamily: font.serif,
-                        color: colors.ink,
-                        fontSize: 30,
-                        lineHeight: 39,
-                      }}
-                      accessibilityLabel={
-                        count === null
-                          ? "Không tải được số lượng"
-                          : count === undefined
-                            ? "Đang tải số lượng"
-                            : `${count} hồ sơ đang chờ`
-                      }
-                    >
-                      {count?.toLocaleString(dateLocale) ?? "—"}
-                    </Text>
-                  </View>
-                </OverviewLink>
-              </View>
-            );
-          })}
-        </View>
-      </Card>
+                <Glyph icon={icon} pending={count != null && count > 0} />
+                <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
+                  <Text style={styles.label}>{label}</Text>
+                  {!compact && quantity}
+                  {!compact && <Text style={styles.muted}>{detail}</Text>}
+                </View>
+                {compact && quantity}
+              </OverviewLink>
+            </Card>
+          );
+        })}
+      </View>
+
+      <View style={{ gap: space.xs }}>
+        <Text style={styles.label}>Kỳ thống kê</Text>
+        <Text style={styles.muted}>
+          Áp dụng cho hai biểu đồ theo ngày · Giờ Việt Nam
+        </Text>
+        <Chips value={days} options={periods} onChange={setDays} />
+      </View>
+
+      <View
+        style={{ flexDirection: sideBySide ? "row" : "column", gap: space.lg }}
+      >
+        <CaseActivityChart
+          days={days}
+          version={version}
+          flex={sideBySide ? 1.9 : undefined}
+        />
+        <PendingBreakdown
+          counts={counts}
+          labels={metrics.map(({ label }) => label)}
+          total={total}
+          flex={sideBySide ? 1 : undefined}
+        />
+      </View>
+
+      <PostActivityChart days={days} version={version} />
 
       <View
         style={{
@@ -189,8 +228,8 @@ export function AdminOverview<T extends PendingCase>({
         }}
       >
         <OverviewPanel
-          title="Hồ sơ cần xử lý"
-          description="Tranh chấp và tin bị báo cáo · Cũ nhất trước"
+          title="Hồ sơ chờ lâu nhất"
+          description="Tối đa 4 tranh chấp hoặc tin bị báo cáo, xếp từ cũ đến mới."
           link="Mở hàng đợi hồ sơ"
           onOpen={() => onOpenQueue()}
           flex={sideBySide ? 1.2 : undefined}
@@ -225,7 +264,11 @@ export function AdminOverview<T extends PendingCase>({
                   <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
                     <Text style={styles.label}>{title}</Text>
                     <Text style={styles.muted}>
-                      {kind} · #{reference} · {date(row.created_at)}
+                      {kind} · #{reference}
+                    </Text>
+                    <Text style={styles.muted}>
+                      {waitTime(row.created_at, snapshot.checkedAt)} ·{" "}
+                      {date(row.created_at)}
                     </Text>
                   </View>
                 </OverviewLink>
