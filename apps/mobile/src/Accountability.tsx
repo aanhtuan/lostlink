@@ -75,10 +75,12 @@ const eventName: { [key: string]: string } = {
 export function CaseRecord({
   caseId,
   admin = false,
+  summary,
   onChanged,
 }: {
   caseId: string;
   admin?: boolean;
+  summary?: { title: string; reason: string; details: string };
   onChanged?: () => Promise<void>;
 }) {
   const { session } = useSession();
@@ -102,8 +104,10 @@ export function CaseRecord({
     <View testID={`case-${caseId}`}>
       <Card>
         <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
-          Hồ sơ bàn giao
+          {summary?.title ?? "Hồ sơ bàn giao"}
         </Text>
+        {summary && <Text style={styles.muted}>{summary.details}</Text>}
+        {summary && !record && <Text style={styles.text}>{summary.reason}</Text>}
         <Button
           title={record ? "Làm mới hồ sơ" : "Mở hồ sơ và giải trình"}
           secondary

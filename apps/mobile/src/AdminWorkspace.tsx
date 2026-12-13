@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text, View, useWindowDimensions } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
+import {
+  AdminDashboard,
+  AdminMetrics,
+  type AdminSection,
+  type QueueKind,
+} from "./AdminDashboard";
+import { Icon } from "./icons";
+import { font, radius, space, useTheme } from "./theme";
 import { CaseRecord, SanctionReview, type Sanction } from "./Accountability";
 import { rpc, states, supabase, unwrap, type Report } from "./client";
 import { useSession } from "./session";
@@ -37,7 +45,12 @@ type Abuse = {
   decision_reason: string | null;
   report: Post | null;
 };
-type Profile = { id: string; display_name: string; suspended: boolean };
+type Profile = {
+  id: string;
+  display_name: string;
+  suspended: boolean;
+  membership: { user_id: string } | null;
+};
 type Decision = Sanction & { user: { display_name: string } | null };
 type Audit = {
   id: number;
@@ -65,14 +78,6 @@ const auditLabels: Record<string, string> = {
   revoke_sanction: "Thu hồi chế tài",
   uphold_sanction: "Giữ nguyên chế tài",
 };
-const sections = {
-  queue: "Việc cần xử lý",
-  posts: "Tin đăng",
-  sanctions: "Chế tài và khiếu nại",
-  accounts: "Tài khoản",
-  audit: "Nhật ký",
-} as const;
-type Section = keyof typeof sections;
 type PageLoader<T> = (offset: number, end: number) => Promise<T[]>;
 const pageSize = 15;
 const postFields = "id,title,description,area,kind,status,hidden,owner_id";
@@ -130,7 +135,12 @@ export function AdminWorkspace() {
 
 function Workspace() {
   const styles = useStyles();
-  const [section, setSection] = useState<Section>("queue");
+  const [section, setSection] = useState<AdminSection>("queue");
+  const [queue, setQueue] = useState({
+    kind: "disputes" as QueueKind,
+    status: "pending",
+  });
+  const [appealFilter, setAppealFilter] = useState("all");
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState("");
   async function refresh() {
@@ -142,42 +152,64 @@ function Workspace() {
   }
 
   return (
-    <>
-      <Card>
-        <Text style={styles.muted}>
-          Kiểm duyệt tin đăng, xét tranh chấp bàn giao và xử lý khiếu nại.
-        </Text>
-        <Chips
-          value={section}
-          options={sections}
-          onChange={(value) => setSection(value as Section)}
-        />
-        <View style={styles.row}>
-          <Button
-            title="Làm mới bảng quản trị"
-            icon="refresh"
-            secondary
-            onPress={() => {
-              void refresh();
+    <AdminDashboard
+      section={section}
+      onSelect={setSection}
+      refresh={() => {
+        void refresh();
+      }}
+    >
+      {!!notice && (
+        <Card style={{ padding: space.md }}>
+          <Text accessibilityRole="status" style={styles.text}>
+            {notice}
+          </Text>
+        </Card>
+      )}
+      {section === "queue" && (
+        <>
+          <View style={{ gap: space.xs }}>
+            <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
+              Việc cần xử lý
+            </Text>
+            <Text style={styles.muted}>
+              Theo dõi hồ sơ đang chờ và mở từng nhóm để xử lý.
+            </Text>
+          </View>
+          <AdminMetrics
+            version={version}
+            onSelect={(metric) => {
+              if (metric === "appeals") {
+                setAppealFilter("pending");
+                setSection("sanctions");
+              } else {
+                setQueue({ kind: metric, status: "pending" });
+              }
             }}
           />
-        </View>
-      </Card>
-      {!!notice && (
-        <Text accessibilityRole="status" style={styles.text}>
-          {notice}
-        </Text>
+          <Queue
+            version={version}
+            onChanged={changed}
+            kind={queue.kind}
+            status={queue.status}
+            onChange={setQueue}
+          />
+        </>
       )}
-      {section === "queue" && <Queue version={version} onChanged={changed} />}
       {section === "posts" && <Posts version={version} onChanged={changed} />}
       {section === "sanctions" && (
-        <Decisions version={version} refresh={refresh} />
+        <Decisions
+          version={version}
+          refresh={refresh}
+          filter={appealFilter}
+          onFilterChange={setAppealFilter}
+        />
       )}
       {section === "accounts" && (
         <Accounts version={version} onChanged={changed} />
       )}
       {section === "audit" && <History version={version} />}
-    </>
+    </AdminDashboard>
   );
 }
 
@@ -269,10 +301,19 @@ function List<T extends { id: string | number }>({
 type Changed = (message: string) => Promise<void>;
 type ListSection = { version: number; onChanged: Changed };
 
-function Queue({ version, onChanged }: ListSection) {
+function Queue({
+  version,
+  onChanged,
+  kind,
+  status,
+  onChange,
+}: ListSection & {
+  kind: QueueKind;
+  status: string;
+  onChange: (filter: { kind: QueueKind; status: string }) => void;
+}) {
   const styles = useStyles();
-  const [kind, setKind] = useState("disputes");
-  const [status, setStatus] = useState("pending");
+  const { dateLocale } = useI18n();
   const closed = status === "closed";
   const loadPosts = useCallback<PageLoader<Abuse>>(
     (start, end) => loadCases(false, closed, start, end),
@@ -284,22 +325,24 @@ function Queue({ version, onChanged }: ListSection) {
   );
   return (
     <>
-      <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-        Việc cần xử lý
-      </Text>
-      <Chips
-        value={kind}
-        options={{
-          disputes: "Tranh chấp bàn giao",
-          complaints: "Tin bị báo cáo",
-        }}
-        onChange={setKind}
-      />
-      <Chips
-        value={status}
-        options={{ pending: "Đang chờ xử lý", closed: "Đã xử lý" }}
-        onChange={setStatus}
-      />
+      <Card style={{ padding: space.lg, gap: space.md }}>
+        <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
+          Hàng đợi hồ sơ
+        </Text>
+        <Chips
+          value={kind}
+          options={{
+            disputes: "Tranh chấp bàn giao",
+            complaints: "Tin bị báo cáo",
+          }}
+          onChange={(next) => onChange({ kind: next as QueueKind, status })}
+        />
+        <Chips
+          value={status}
+          options={{ pending: "Đang chờ xử lý", closed: "Đã xử lý" }}
+          onChange={(next) => onChange({ kind, status: next })}
+        />
+      </Card>
       {kind === "disputes" ? (
         <List
           key={`disputes-${status}`}
@@ -311,19 +354,16 @@ function Queue({ version, onChanged }: ListSection) {
               : "Không có tranh chấp đang chờ."
           }
           render={(row) => (
-            <View style={{ gap: 8 }}>
-              <Card>
-                <Text style={styles.label}>
-                  {row.report?.title ?? "Tin liên quan"}
-                </Text>
-                <Text style={styles.text}>{row.reason}</Text>
-              </Card>
-              <CaseRecord
-                caseId={row.id}
-                admin
-                onChanged={() => onChanged("Đã lưu quyết định tranh chấp.")}
-              />
-            </View>
+            <CaseRecord
+              caseId={row.id}
+              admin
+              summary={{
+                title: row.report?.title ?? "Hồ sơ bàn giao",
+                reason: row.reason,
+                details: `Tranh chấp bàn giao · ${new Date(row.created_at).toLocaleString(dateLocale)}`,
+              }}
+              onChanged={() => onChanged("Đã lưu quyết định tranh chấp.")}
+            />
           )}
         />
       ) : (
@@ -624,12 +664,15 @@ function Posts({ version, onChanged }: ListSection) {
 function Decisions({
   version,
   refresh,
+  filter,
+  onFilterChange,
 }: {
   version: number;
   refresh: () => Promise<void>;
+  filter: string;
+  onFilterChange: (value: string) => void;
 }) {
   const styles = useStyles();
-  const [filter, setFilter] = useState("all");
   const load = useCallback<PageLoader<Decision>>(
     async (start, end) => {
       const query = supabase
@@ -656,7 +699,7 @@ function Decisions({
       <Chips
         value={filter}
         options={{ all: "Tất cả quyết định", pending: "Khiếu nại chờ xét" }}
-        onChange={setFilter}
+        onChange={onFilterChange}
       />
       <List
         key={filter}
@@ -681,15 +724,22 @@ function Decisions({
 
 function Accounts({ version, onChanged }: ListSection) {
   const styles = useStyles();
+  const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const { session } = useSession();
+  const columns = width >= 840;
   const [term, setTerm] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [role, setRole] = useState("user");
+  const [legacyOnly, setLegacyOnly] = useState(false);
   const load = useCallback<PageLoader<Profile>>(
     async (start, end) => {
       const query = supabase
         .from("profiles")
-        .select("id,display_name,suspended");
+        .select("id,display_name,suspended,membership:admins(user_id)");
       if (term) query.ilike("display_name", literalPattern(term));
-      if (filter === "legacy") query.eq("suspended", true);
+      if (role === "user") query.is("membership", null);
+      if (role === "admin") query.not("membership", "is", null);
+      if (legacyOnly) query.eq("suspended", true);
       return unwrap(
         await query
           .order("display_name")
@@ -698,38 +748,120 @@ function Accounts({ version, onChanged }: ListSection) {
           .returns<Profile[]>(),
       );
     },
-    [term, filter],
+    [term, role, legacyOnly],
   );
+
   return (
     <>
-      <Card>
+      <View style={{ gap: space.xs }}>
         <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-          Tài khoản người dùng
+          Quản lý tài khoản
         </Text>
         <Text style={styles.muted}>
-          Chế tài mới được ban hành từ hồ sơ tranh chấp. Xem hiệu lực và khiếu
-          nại tại mục Chế tài và khiếu nại.
+          Tra cứu tài khoản và phân biệt quyền quản trị. Kết quả xử lý vi phạm
+          nằm trong mục Chế tài và khiếu nại.
         </Text>
+      </View>
+      <Card style={{ padding: space.lg, gap: space.md }}>
         <Search
           label="Tên tài khoản"
           placeholder="Nhập tên hiển thị"
           onSearch={setTerm}
         />
-        <Chips
-          value={filter}
-          options={{ all: "Tất cả", legacy: "Khóa theo cơ chế cũ" }}
-          onChange={setFilter}
-        />
+        <View style={{ gap: space.sm }}>
+          <Text style={styles.label}>Vai trò</Text>
+          <Chips
+            value={role}
+            options={{
+              all: "Tất cả vai trò",
+              user: "Người dùng",
+              admin: "Quản trị viên",
+            }}
+            onChange={setRole}
+          />
+          <Text style={styles.label}>Khóa tài khoản cũ</Text>
+          <Chips
+            value={legacyOnly ? "legacy" : "all"}
+            options={{ all: "Mọi tài khoản", legacy: "Chỉ khóa cũ" }}
+            onChange={(value) => setLegacyOnly(value === "legacy")}
+          />
+        </View>
       </Card>
+      {columns && (
+        <View
+          style={{
+            flexDirection: "row",
+            paddingHorizontal: space.lg,
+            gap: space.md,
+          }}
+        >
+          <Text style={[styles.label, { flex: 2 }]}>Tên tài khoản</Text>
+          <Text style={[styles.label, { flex: 1 }]}>Vai trò</Text>
+          <Text style={[styles.label, { flex: 1 }]}>Khóa cũ</Text>
+        </View>
+      )}
       <List
-        key={JSON.stringify([term, filter])}
+        key={JSON.stringify([term, role, legacyOnly])}
         load={load}
         version={version}
         empty="Không tìm thấy tài khoản. Thử đổi từ khóa hoặc bộ lọc."
         render={(user) => (
-          <Card>
-            <Text style={styles.h2}>{user.display_name}</Text>
-            <Text style={styles.muted}>{user.id}</Text>
+          <Card style={{ padding: space.lg, gap: space.md }}>
+            <View
+              style={{
+                flexDirection: columns ? "row" : "column",
+                alignItems: columns ? "center" : "stretch",
+                gap: space.md,
+              }}
+            >
+              <View
+                style={{
+                  flex: columns ? 2 : undefined,
+                  minWidth: 0,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: space.md,
+                }}
+              >
+                <View
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: radius.control,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: colors.avatarBg,
+                  }}
+                >
+                  <Icon
+                    name={user.membership ? "shield" : "user"}
+                    color={colors.avatarInk}
+                    size={17}
+                  />
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text style={styles.label}>
+                    {user.display_name}
+                    {user.id === session?.user.id ? " (Bạn)" : ""}
+                  </Text>
+                  <Text style={[styles.muted, { fontFamily: font.mono }]}>
+                    {user.id.slice(0, 8)}
+                  </Text>
+                </View>
+              </View>
+              <View style={{ flex: columns ? 1 : undefined }}>
+                <StatusBadge
+                  label={user.membership ? "Quản trị viên" : "Người dùng"}
+                  tone={user.membership ? "primary" : "neutral"}
+                  uppercase={false}
+                />
+              </View>
+              <View style={{ flex: columns ? 1 : undefined }}>
+                <Text style={styles.muted}>
+                  {user.suspended ? "Đang khóa" : "Không khóa cũ"}
+                </Text>
+              </View>
+            </View>
             {user.suspended && (
               <ModerationAction
                 target={user.id}

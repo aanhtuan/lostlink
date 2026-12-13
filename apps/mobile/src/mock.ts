@@ -178,6 +178,7 @@ seedMedia(
 );
 
 const db: Record<string, AnyRow[]> = {
+  admins: [{ user_id: USER_MINH.id }],
   profiles: [
     {
       id: USER_MINH.id,
@@ -588,6 +589,12 @@ class MockQuery implements PromiseLike<{ data: any; error: null; count: number |
 
   private execute() {
     let rows = [...(db[this.table] ?? [])];
+    if (this.table === "profiles" && this.columns.includes("membership:admins(")) {
+      rows = rows.map((row) => ({
+        ...row,
+        membership: db.admins.find((admin) => admin.user_id === row.id) ?? null,
+      }));
+    }
     for (const fn of this.filters) rows = rows.filter(fn);
     const total = rows.length;
     if (this.sortCol) {
@@ -734,12 +741,12 @@ export async function mockRpc<T = unknown>(
 
   switch (name) {
     case "is_admin":
-      return true as T;
+      return db.admins.some((admin) => admin.user_id === userId) as T;
 
     case "my_accountability":
       return {
         display_name: displayName,
-        is_admin: true,
+        is_admin: db.admins.some((admin) => admin.user_id === userId),
         suspended: false,
         sanctions: db.account_sanctions,
         cases: db.abuse_reports.filter((x) => x.claim_id),

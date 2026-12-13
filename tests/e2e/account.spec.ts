@@ -91,3 +91,89 @@ for (const [identity, name, isAdmin] of [
     expect(errors).toEqual([]);
   });
 }
+
+test("admin dashboard routes to work queues and filters real account roles", async ({
+  page,
+}) => {
+  await page.goto("/auth");
+  await page
+    .getByRole("textbox", { name: "Email", exact: true })
+    .fill(users.admin.email);
+  await page
+    .getByRole("textbox", { name: "Mật khẩu (ít nhất 8 ký tự)", exact: true })
+    .fill(users.admin.password);
+  await page
+    .getByRole("button", { name: "Đăng nhập", exact: true })
+    .last()
+    .click();
+  await expect(page).toHaveURL("/");
+  await page.goto("/admin");
+
+  await page
+    .getByRole("button", { name: "Xem tin bị báo cáo", exact: true })
+    .click();
+  const complaints = page.getByRole("button", {
+    name: "Tin bị báo cáo",
+    exact: true,
+  });
+  await expect(complaints).toHaveAttribute("aria-pressed", "true");
+  await page
+    .getByRole("button", { name: "Xem khiếu nại", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Khiếu nại chờ xét", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Tài khoản", exact: true }).click();
+  const directory = page.getByRole("heading", {
+    name: "Quản lý tài khoản",
+    exact: true,
+  });
+  await expect(directory).toBeVisible();
+  const search = page.getByRole("textbox", {
+    name: "Tên tài khoản",
+    exact: true,
+  });
+  const find = page.getByRole("button", { name: "Tìm kiếm", exact: true });
+  const adminOnly = page.getByRole("button", {
+    name: "Quản trị viên",
+    exact: true,
+  });
+  const userOnly = page.getByRole("button", {
+    name: "Người dùng",
+    exact: true,
+  });
+
+  await expect(userOnly).toHaveAttribute("aria-pressed", "true");
+  await search.fill("Quản trị LostLink");
+  await find.click();
+  await adminOnly.click();
+  await expect(
+    page.getByText("Quản trị LostLink (Bạn)", { exact: true }),
+  ).toBeVisible();
+  await userOnly.click();
+  await expect(
+    page.getByText("Không tìm thấy tài khoản. Thử đổi từ khóa hoặc bộ lọc.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Quản trị LostLink (Bạn)", { exact: true }),
+  ).toHaveCount(0);
+
+  await search.fill("An");
+  await find.click();
+  await expect(page.getByText("An", { exact: true })).toBeVisible();
+  await adminOnly.click();
+  await expect(page.getByText("An", { exact: true })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(directory).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
+});

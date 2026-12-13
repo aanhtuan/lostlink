@@ -194,6 +194,26 @@ def test_private_evidence_and_chat(users):
     assert read(b, "notifications", f"&recipient=eq.{owner['id']}") == []
 
 
+def test_admin_directory_labels_membership_without_exposing_it_to_users(users):
+    owner, _, _, admin = users
+    ids = f"id=in.({owner['id']},{admin['id']})"
+    query = f"/rest/v1/profiles?select=id,membership:admins(user_id)&{ids}"
+    visible = request(query, admin["token"])
+    assert visible.is_success
+    assert {row["id"]: row["membership"] for row in visible.json()} == {
+        owner["id"]: None,
+        admin["id"]: {"user_id": admin["id"]},
+    }
+    assert request(query + "&membership=not.is.null", admin["token"]).json() == [
+        {"id": admin["id"], "membership": {"user_id": admin["id"]}},
+    ]
+    assert request(query + "&membership=is.null", admin["token"]).json() == [
+        {"id": owner["id"], "membership": None},
+    ]
+    assert request(query, owner["token"]).json() == [{"id": owner["id"], "membership": None}]
+    assert read(owner, "admins") == []
+
+
 def test_concurrent_approvals(users):
     owner, a, b, _ = users
     found = report(owner)

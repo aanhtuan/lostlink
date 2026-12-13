@@ -85,10 +85,12 @@ insert into public.admins(user_id) values ('UUID-CUA-QUAN-TRI');
 
 Người dùng không thể tự cấp quyền. Trên Web, vào **Tài khoản → Quản trị** để mở `/admin`.
 
-- **Việc cần xử lý:** xem riêng tranh chấp bàn giao và tin bị báo cáo, lọc hồ sơ đang chờ hoặc đã xử lý. Khi xét tin, có thể giữ nguyên tin hoặc ẩn tin và đóng báo cáo trong cùng thao tác. Quản trị viên có liên quan phải để người khác xét.
+- **Việc cần xử lý:** các ô tổng quan đếm tin bị báo cáo, tranh chấp và khiếu nại đang chờ. Chọn một ô để mở đúng nhóm hồ sơ. Khi xét tin, có thể giữ nguyên tin hoặc ẩn tin và đóng báo cáo trong cùng thao tác. Quản trị viên có liên quan phải để người khác xét.
 - **Tin đăng:** tìm theo tiêu đề, lọc theo trạng thái ẩn và ẩn/hiện lại có lý do. Không chỉnh sửa nội dung người đăng.
 - **Chế tài và khiếu nại:** ban hành chế tài từ hồ sơ tranh chấp sau khi ghi căn cứ, lý do, chọn tài khoản và xác nhận cơ hội giải trình của hai bên. Có cảnh cáo, hạn chế tạo yêu cầu 7 ngày hoặc đình chỉ 7 ngày; quản trị viên có thể xét khiếu nại hoặc thu hồi. Khôi phục khóa cũ tại **Tài khoản** chỉ xử lý `profiles.suspended`.
 - **Nhật ký:** kiểm tra người thực hiện, đối tượng, thời điểm và lý do. Người bị đình chỉ vẫn vào được **Tài khoản** của họ để xem hồ sơ và khiếu nại.
+
+**Quản lý tài khoản** mặc định mở danh sách Người dùng. Chọn **Quản trị viên** để xem tài khoản có tên trong danh sách cấp quyền `public.admins`, hoặc **Tất cả vai trò** để xem chung. Mục này không cấp hoặc thu hồi quyền.
 
 Quản trị viên xem được mốc lịch hẹn, sự kiện bàn giao và giải trình của hồ sơ. Bằng chứng sở hữu gốc, tin nhắn, địa chỉ chính xác và link Google Maps chỉ dành cho hai bên. Admin không duyệt yêu cầu nhận đồ hoặc xác nhận đã giao thay hai bên.
 

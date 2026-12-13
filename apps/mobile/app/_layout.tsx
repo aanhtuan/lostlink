@@ -374,6 +374,7 @@ function Header() {
   const path = usePathname();
   const compact = width < breakpoints.desktop;
   const veryNarrow = width < breakpoints.mobile;
+  const adminAtNarrowWidth = path === "/admin" && veryNarrow;
   const [addHovered, setAddHovered] = useState(false);
   const [addPressed, setAddPressed] = useState(false);
   const [brandHovered, setBrandHovered] = useState(false);
@@ -460,25 +461,27 @@ function Header() {
         >
           {session ? (
             <>
-              <ScalePressable
-                scaleTo={0.98}
-                accessibilityRole="button"
-                accessibilityLabel={tr("Đăng tin", "New Post")}
-                onPress={() => router.push("/report/new")}
-                onHoverIn={() => setAddHovered(true)}
-                onHoverOut={() => setAddHovered(false)}
-                onPressIn={() => setAddPressed(true)}
-                onPressOut={() => setAddPressed(false)}
-                style={StyleSheet.flatten([
-                  nav.add,
-                  (addHovered || addPressed) && {
-                    backgroundColor: colors.greenHover,
-                  },
-                ])}
-              >
-                <Icon name="plus" size={13} color={colors.onPrimary} />
-                <Text style={nav.addText}>{tr("Đăng tin", "New Post")}</Text>
-              </ScalePressable>
+              {!adminAtNarrowWidth && (
+                <ScalePressable
+                  scaleTo={0.98}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr("Đăng tin", "New Post")}
+                  onPress={() => router.push("/report/new")}
+                  onHoverIn={() => setAddHovered(true)}
+                  onHoverOut={() => setAddHovered(false)}
+                  onPressIn={() => setAddPressed(true)}
+                  onPressOut={() => setAddPressed(false)}
+                  style={StyleSheet.flatten([
+                    nav.add,
+                    (addHovered || addPressed) && {
+                      backgroundColor: colors.greenHover,
+                    },
+                  ])}
+                >
+                  <Icon name="plus" size={13} color={colors.onPrimary} />
+                  <Text style={nav.addText}>{tr("Đăng tin", "New Post")}</Text>
+                </ScalePressable>
+              )}
 
               <LanguageSwitcher compact={veryNarrow} />
               <ThemeSwitcher compact={veryNarrow} />
