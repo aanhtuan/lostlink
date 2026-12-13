@@ -18,6 +18,7 @@ if (
     "http://127.0.0.1:56321",
     "http://localhost:56321",
     "http://127.0.0.1:57321",
+    "http://127.0.0.1:59321",
   ].includes(cfg.SUPABASE_URL)
 )
   throw new Error("Local LostLink tests only");
@@ -188,6 +189,14 @@ test("admin can review a reported post, audit the decision and restore visibilit
       .getByRole("button", { name: "Về tổng quan", exact: true })
       .click();
     await admin
+      .getByRole("button", { name: "Mở hàng đợi hồ sơ", exact: true })
+      .click();
+    await expect(
+      admin.getByRole("button", { name: "Tất cả hồ sơ", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(admin.getByText(reason, { exact: true })).toBeVisible();
+    await admin.getByRole("button", { name: "Tổng quan", exact: true }).click();
+    await admin
       .getByRole("button", { name: "Xem tin bị báo cáo", exact: true })
       .click();
     const complaint = admin.getByText(reason, { exact: true }).locator("..");
@@ -260,7 +269,10 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
       viewport: { width: 375, height: 812 },
       reducedMotion: "reduce",
     }),
-    adminContext = await browser.newContext();
+    adminContext = await browser.newContext({
+      viewport: { width: 1280, height: 1000 },
+      reducedMotion: "reduce",
+    });
   const holder = await holderContext.newPage(),
     recipient = await recipientContext.newPage(),
     admin = await adminContext.newPage();
@@ -428,9 +440,51 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
     await expect(
       holder.getByText("Đang chờ xét khiếu nại", { exact: true }),
     ).toBeVisible();
+    await admin.getByRole("button", { name: "Tài khoản", exact: true }).click();
     await admin
-      .getByRole("button", { name: "Chế tài và khiếu nại", exact: true })
+      .getByRole("textbox", { name: "Tên tài khoản", exact: true })
+      .fill(fixture.holder.id);
+    await admin.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    await admin
+      .getByRole("button", {
+        name: `Xem hồ sơ tài khoản: ${fixture.holder.name}`,
+        exact: true,
+      })
+      .press("Enter");
+    await expect(
+      admin.getByText(`Mã tài khoản: ${fixture.holder.id}`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      admin.getByText("Đang áp dụng", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      admin.getByText("Có khiếu nại chờ xét", { exact: true }),
+    ).toBeVisible();
+    await admin.screenshot({
+      path: "artifacts/admin-account-detail.png",
+      fullPage: true,
+    });
+    await admin
+      .getByRole("button", { name: "Giao diện sáng", exact: true })
       .click();
+    await admin.setViewportSize({ width: 375, height: 812 });
+    const details = admin.getByRole("heading", {
+      name: "Hồ sơ tài khoản",
+      exact: true,
+    });
+    await details.scrollIntoViewIfNeeded();
+    await expect(details).toBeInViewport();
+    await expect
+      .poll(() => admin.evaluate(() => document.documentElement.scrollWidth))
+      .toBe(375);
+    await admin.screenshot({ path: "artifacts/admin-account-mobile.png" });
+    await admin.setViewportSize({ width: 1280, height: 1000 });
+    await admin
+      .getByRole("button", { name: "Xem chế tài và khiếu nại", exact: true })
+      .click();
+    await expect(
+      admin.getByText(`Đang xem: ${fixture.holder.name}`, { exact: true }),
+    ).toBeVisible();
     await admin
       .getByRole("button", { name: "Khiếu nại chờ xét", exact: true })
       .click();
@@ -451,6 +505,13 @@ test("holder delivery, nonreceipt, both statements, reviewed suspension, appeal 
       .getByRole("button", { name: "Xác nhận kết quả xét lại", exact: true })
       .click();
     await expect(sanction).toHaveCount(0);
+    await admin
+      .getByRole("button", { name: "Về hồ sơ tài khoản", exact: true })
+      .click();
+    await expect(
+      admin.getByRole("textbox", { name: "Tên tài khoản", exact: true }),
+    ).toHaveValue(fixture.holder.id);
+    await expect(admin.getByText("Đã thu hồi", { exact: true })).toBeVisible();
     await holder
       .getByRole("button", { name: "Làm mới hồ sơ tài khoản", exact: true })
       .click();

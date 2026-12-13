@@ -14,7 +14,7 @@ const navigation = {
 } satisfies Record<string, { label: string; icon: IconName }>;
 
 export type AdminSection = keyof typeof navigation;
-export type QueueKind = "disputes" | "complaints";
+export type QueueKind = "all" | "disputes" | "complaints";
 
 export function AdminDashboard({
   section,
@@ -74,6 +74,7 @@ export function AdminDashboard({
         {compact && (
           <DashboardButton
             label={menuOpen ? "Thu gọn mục quản trị" : "Mở mục quản trị"}
+            currentSection={navigation[section].label}
             icon="filters"
             active={false}
             expanded={menuOpen}
@@ -142,6 +143,7 @@ function DashboardButton({
   onPress,
   expand,
   expanded,
+  currentSection,
 }: {
   active: boolean;
   icon: IconName;
@@ -149,6 +151,7 @@ function DashboardButton({
   onPress: () => void;
   expand: boolean;
   expanded?: boolean;
+  currentSection?: string;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -157,6 +160,7 @@ function DashboardButton({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       aria-pressed={expanded === undefined ? active : undefined}
       aria-expanded={expanded}
       onPress={onPress}
@@ -188,14 +192,19 @@ function DashboardButton({
       })}
     >
       <Icon name={icon} size={16} color={active ? colors.ink : colors.muted} />
-      <Text
-        style={[
-          styles.text,
-          { fontSize: 13, fontWeight: active ? "700" : "500", flexShrink: 1 },
-        ]}
-      >
-        {label}
-      </Text>
+      <View style={{ flexShrink: 1, minWidth: 0, gap: 2 }}>
+        <Text
+          style={[
+            styles.text,
+            { fontSize: 13, fontWeight: active ? "700" : "500" },
+          ]}
+        >
+          {label}
+        </Text>
+        {currentSection && !expanded && (
+          <Text style={styles.muted}>Đang xem: {currentSection}</Text>
+        )}
+      </View>
       {active && expand && (
         <View style={{ marginLeft: "auto" }}>
           <Icon name="chevronRight" size={14} color={colors.ink} />

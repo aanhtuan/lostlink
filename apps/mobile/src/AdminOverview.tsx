@@ -25,10 +25,22 @@ type Activity = {
 };
 type Snapshot<T> = {
   version: number;
+  checkedAt: number;
   counts: (number | null)[];
   cases: T[] | null;
   activity: Activity[] | null;
 };
+
+function waitTime(createdAt: string, checkedAt: number) {
+  const minutes = Math.max(
+    0,
+    Math.floor((checkedAt - Date.parse(createdAt)) / 60000),
+  );
+  if (minutes < 1) return "Vừa tiếp nhận";
+  if (minutes < 60) return `Chờ ${minutes} phút`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `Chờ ${hours} giờ` : `Chờ ${Math.floor(hours / 24)} ngày`;
+}
 
 export function AdminOverview<T extends PendingCase>({
   version,
@@ -66,6 +78,7 @@ export function AdminOverview<T extends PendingCase>({
       if (active)
         setResult({
           version,
+          checkedAt: Date.now(),
           counts: value(counts)?.map(value) ?? metrics.map(() => null),
           cases: value(cases),
           activity: value(activity),
@@ -97,7 +110,7 @@ export function AdminOverview<T extends PendingCase>({
           Tổng quan vận hành
         </Text>
         <Text style={styles.muted}>
-          Theo dõi hồ sơ đang chờ và những thao tác mới nhất trên LostLink.
+          Mở hồ sơ chờ lâu nhất hoặc chọn nhóm công việc để xử lý.
         </Text>
       </View>
 
@@ -107,7 +120,6 @@ export function AdminOverview<T extends PendingCase>({
             padding: space.lg,
             borderBottomWidth: 1,
             borderColor: colors.line,
-            backgroundColor: colors.emeraldSoft,
             gap: space.md,
             flexDirection: compact ? "column" : "row",
             justifyContent: "space-between",
@@ -116,10 +128,10 @@ export function AdminOverview<T extends PendingCase>({
         >
           <View style={{ gap: space.xs, flexShrink: 1 }}>
             <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
-              Khối lượng chờ xử lý
+              Việc cần xử lý
             </Text>
             <Text style={styles.muted}>
-              Báo cáo, tranh chấp và khiếu nại trên toàn hệ thống
+              Tin bị báo cáo, tranh chấp và khiếu nại
             </Text>
           </View>
           <Text
@@ -158,10 +170,10 @@ export function AdminOverview<T extends PendingCase>({
                     <Text
                       nativeID={`admin-metric-${key}`}
                       style={{
-                        fontFamily: font.serif,
+                        fontFamily: font.mono,
                         color: colors.ink,
-                        fontSize: 30,
-                        lineHeight: 39,
+                        fontSize: 19,
+                        lineHeight: 26,
                       }}
                       accessibilityLabel={
                         count === null
@@ -225,7 +237,11 @@ export function AdminOverview<T extends PendingCase>({
                   <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
                     <Text style={styles.label}>{title}</Text>
                     <Text style={styles.muted}>
-                      {kind} · #{reference} · {date(row.created_at)}
+                      {kind} · #{reference}
+                    </Text>
+                    <Text style={styles.muted}>
+                      {waitTime(row.created_at, snapshot.checkedAt)} ·{" "}
+                      {date(row.created_at)}
                     </Text>
                   </View>
                 </OverviewLink>

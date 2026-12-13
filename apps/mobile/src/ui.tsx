@@ -348,20 +348,26 @@ export function Card({
 
 export function Button({
   title,
+  accessibilityLabel,
+  expanded,
   onPress,
   secondary = false,
   disabled = false,
   icon,
   fullWidth = false,
   loading = false,
+  minHeight,
 }: {
   title: string;
+  accessibilityLabel?: string;
+  expanded?: boolean;
   onPress: () => void;
   secondary?: boolean;
   disabled?: boolean;
   icon?: IconName;
   fullWidth?: boolean;
   loading?: boolean;
+  minHeight?: number;
 }) {
   const { colors: c } = useTheme();
   const s = useStyles();
@@ -374,8 +380,8 @@ export function Button({
       scaleTo={0.98}
       containerStyle={fullWidth ? { width: "100%" } : undefined}
       accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ disabled: blocked, busy: loading }}
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={{ disabled: blocked, busy: loading, expanded }}
       disabled={blocked}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
@@ -386,6 +392,7 @@ export function Button({
         s.button,
         secondary && s.secondary,
         fullWidth && { width: "100%" },
+        minHeight !== undefined && { minHeight },
         (hovered || pressed) &&
           !blocked && {
             backgroundColor: secondary ? c.surfaceHover : c.greenHover,

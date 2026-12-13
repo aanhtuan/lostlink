@@ -7,6 +7,7 @@ import {
   type QueueKind,
 } from "./AdminDashboard";
 import { AdminOverview, type OverviewMetric } from "./AdminOverview";
+import { AdminAccountDetails } from "./AdminAccountDetails";
 import { Icon } from "./icons";
 import { font, radius, space, useTheme } from "./theme";
 import { CaseRecord, SanctionReview, type Sanction } from "./Accountability";
@@ -49,6 +50,7 @@ type Profile = {
   id: string;
   display_name: string;
   suspended: boolean;
+  created_at: string;
   membership: { user_id: string } | null;
 };
 type Decision = Sanction & { user: { display_name: string } | null };
@@ -80,6 +82,7 @@ const auditLabels: Record<string, string> = {
 };
 type PageLoader<T> = (offset: number, end: number) => Promise<T[]>;
 const pageSize = 15;
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const postFields = "id,title,description,area,kind,status,hidden,owner_id";
 const literalPattern = (term: string) =>
   `%${term.replace(/\*/g, "%").replace(/[\\%_]/g, "\\$&")}%`;
@@ -137,10 +140,12 @@ function Workspace() {
   const styles = useStyles();
   const [section, setSection] = useState<AdminSection>("overview");
   const [queue, setQueue] = useState({
-    kind: "disputes" as QueueKind,
+    kind: "all" as QueueKind,
     status: "pending",
   });
   const [appealFilter, setAppealFilter] = useState("all");
+  const [decisionAccount, setDecisionAccount] = useState<Profile | null>(null);
+  const [returnAccount, setReturnAccount] = useState<Profile | null>(null);
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState("");
   const [selectedCase, setSelectedCase] = useState<Abuse | null>(null);
@@ -157,6 +162,13 @@ function Workspace() {
       section={section}
       onSelect={(next) => {
         setSelectedCase(null);
+        setNotice("");
+        if (next === "accounts" && section !== "accounts")
+          setReturnAccount(null);
+        if (next === "sanctions") {
+          setDecisionAccount(null);
+          setAppealFilter("all");
+        }
         setSection(next);
       }}
       refresh={() => {
@@ -202,10 +214,11 @@ function Workspace() {
             onOpenAudit={() => setSection("audit")}
             onOpenQueue={(metric) => {
               if (metric === "appeals") {
+                setDecisionAccount(null);
                 setAppealFilter("pending");
                 setSection("sanctions");
               } else {
-                setQueue({ kind: metric ?? "disputes", status: "pending" });
+                setQueue({ kind: metric ?? "all", status: "pending" });
                 setSection("queue");
               }
             }}
@@ -227,10 +240,26 @@ function Workspace() {
           refresh={refresh}
           filter={appealFilter}
           onFilterChange={setAppealFilter}
+          account={decisionAccount}
+          onClearAccount={() => setDecisionAccount(null)}
+          onReturnAccount={(account) => {
+            setReturnAccount(account);
+            setSection("accounts");
+          }}
         />
       )}
       {section === "accounts" && (
-        <Accounts version={version} onChanged={changed} />
+        <Accounts
+          version={version}
+          onChanged={changed}
+          initialAccount={returnAccount}
+          onOpenDecisions={(account) => {
+            setNotice("");
+            setDecisionAccount(account);
+            setAppealFilter("all");
+            setSection("sanctions");
+          }}
+        />
       )}
       {section === "audit" && <History version={version} />}
     </AdminDashboard>
@@ -298,9 +327,10 @@ function List<T extends { id: string | number }>({
       {!busy && !result.error && !result.rows.length && (
         <Text style={styles.muted}>{empty}</Text>
       )}
-      {result?.rows.slice(0, pageSize).map((row) => (
-        <View key={row.id}>{render(row)}</View>
-      ))}
+      {!busy &&
+        result.rows
+          .slice(0, pageSize)
+          .map((row) => <View key={row.id}>{render(row)}</View>)}
       {(page > 0 || (result?.rows.length ?? 0) > pageSize) && (
         <View style={styles.row}>
           <Button
@@ -338,63 +368,54 @@ function Queue({
 }) {
   const styles = useStyles();
   const closed = status === "closed";
-  const loadPosts = useCallback<PageLoader<Abuse>>(
-    (start, end) => loadCases(false, closed, start, end),
-    [closed],
-  );
-  const loadDisputes = useCallback<PageLoader<Abuse>>(
-    (start, end) => loadCases(true, closed, start, end),
-    [closed],
+  const load = useCallback<PageLoader<Abuse>>(
+    (start, end) => loadCases(kind, closed, start, end),
+    [kind, closed],
   );
   return (
     <>
-      <Card style={{ padding: space.lg, gap: space.md }}>
+      <View style={{ gap: space.xs }}>
         <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
           Hàng đợi hồ sơ
         </Text>
+        <Text style={styles.muted}>
+          Xem tin bị báo cáo và tranh chấp bàn giao theo trạng thái.
+        </Text>
+      </View>
+      <Card style={{ padding: space.lg, gap: space.sm }}>
+        <Text style={styles.label}>Loại hồ sơ</Text>
         <Chips
           value={kind}
           options={{
+            all: "Tất cả hồ sơ",
             disputes: "Tranh chấp bàn giao",
             complaints: "Tin bị báo cáo",
           }}
           onChange={(next) => onChange({ kind: next as QueueKind, status })}
         />
+        <Text style={styles.label}>Trạng thái</Text>
         <Chips
           value={status}
           options={{ pending: "Đang chờ xử lý", closed: "Đã xử lý" }}
           onChange={(next) => onChange({ kind, status: next })}
         />
       </Card>
-      {kind === "disputes" ? (
-        <List
-          key={`disputes-${status}`}
-          load={loadDisputes}
-          version={version}
-          empty={
-            closed
-              ? "Chưa có tranh chấp đã xử lý."
-              : "Không có tranh chấp đang chờ."
-          }
-          render={(row) => (
-            <QueueCase row={row} closed={closed} onChanged={onChanged} />
-          )}
-        />
-      ) : (
-        <List
-          key={`complaints-${status}`}
-          load={loadPosts}
-          version={version}
-          empty={
-            closed
-              ? "Chưa có báo cáo tin đã xử lý."
-              : "Không có tin bị báo cáo đang chờ."
-          }
-          render={(row) => (
-            <QueueCase row={row} closed={closed} onChanged={onChanged} />
-          )}
-        />
-      )}
+      <Text style={styles.muted}>
+        {closed ? "Ngày tiếp nhận mới nhất trước" : "Hồ sơ chờ lâu nhất trước"}
+      </Text>
+      <List
+        key={`${kind}-${status}`}
+        load={load}
+        version={version}
+        empty={
+          closed
+            ? "Chưa có hồ sơ đã xử lý trong nhóm này."
+            : "Không có hồ sơ đang chờ trong nhóm này."
+        }
+        render={(row) => (
+          <QueueCase row={row} closed={closed} onChanged={onChanged} />
+        )}
+      />
     </>
   );
 }
@@ -418,7 +439,7 @@ function QueueCase({
       summary={{
         title: row.report?.title ?? "Hồ sơ bàn giao",
         reason: row.reason,
-        details: `Tranh chấp bàn giao · ${new Date(row.created_at).toLocaleString(dateLocale)}`,
+        details: `Tranh chấp bàn giao · ${closed ? "Đã xử lý" : "Đang chờ"} · #${row.id.slice(0, 8).toUpperCase()} · ${new Date(row.created_at).toLocaleString(dateLocale)}`,
       }}
       onChanged={() => onChanged("Đã lưu quyết định tranh chấp.")}
     />
@@ -444,22 +465,11 @@ async function loadOverviewCount(metric: OverviewMetric) {
 }
 
 async function loadOverviewCases() {
-  return unwrap(
-    await supabase
-      .from("abuse_reports")
-      .select(
-        `id,report_id,claim_id,creator_id,reason,created_at,decision_reason,report:reports(${postFields})`,
-      )
-      .eq("resolved", false)
-      .order("created_at", { ascending: true })
-      .order("id")
-      .limit(4)
-      .returns<Abuse[]>(),
-  );
+  return loadCases("all", false, 0, 3);
 }
 
 async function loadCases(
-  dispute: boolean,
+  kind: QueueKind,
   closed: boolean,
   start: number,
   end: number,
@@ -470,10 +480,10 @@ async function loadCases(
       `id,report_id,claim_id,creator_id,reason,created_at,decision_reason,report:reports(${postFields})`,
     )
     .eq("resolved", closed);
+  if (kind === "disputes") query.not("claim_id", "is", null);
+  else if (kind === "complaints") query.is("claim_id", null);
   return unwrap(
-    await (
-      dispute ? query.not("claim_id", "is", null) : query.is("claim_id", null)
-    )
+    await query
       .order("created_at", { ascending: !closed })
       .order("id")
       .range(start, end)
@@ -524,6 +534,16 @@ function Complaint({
     row.report?.owner_id === session?.user.id;
   return (
     <Card>
+      <View style={styles.row}>
+        <Text style={styles.muted}>
+          Tin bị báo cáo · #{row.id.slice(0, 8).toUpperCase()}
+        </Text>
+        <StatusBadge
+          label={closed ? "Đã xử lý" : "Đang chờ"}
+          tone={closed ? "neutral" : "amber"}
+          uppercase={false}
+        />
+      </View>
       {row.report && <PostDetails post={row.report} />}
       <Text style={styles.label}>Nội dung báo cáo</Text>
       <Text style={styles.text}>{row.reason}</Text>
@@ -635,14 +655,16 @@ function ModerationAction({
 function Search({
   label,
   placeholder,
+  initialTerm = "",
   onSearch,
 }: {
   label: string;
   placeholder: string;
+  initialTerm?: string;
   onSearch: (term: string) => void;
 }) {
   const styles = useStyles();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialTerm);
   const search = () => onSearch(draft.trim());
   return (
     <>
@@ -739,13 +761,20 @@ function Decisions({
   refresh,
   filter,
   onFilterChange,
+  account,
+  onClearAccount,
+  onReturnAccount,
 }: {
   version: number;
   refresh: () => Promise<void>;
   filter: string;
   onFilterChange: (value: string) => void;
+  account: Profile | null;
+  onClearAccount: () => void;
+  onReturnAccount: (account: Profile) => void;
 }) {
   const styles = useStyles();
+  const accountId = account?.id;
   const load = useCallback<PageLoader<Decision>>(
     async (start, end) => {
       const query = supabase
@@ -754,6 +783,7 @@ function Decisions({
           "id,case_id,user_id,action,reason,expires_at,revoked_at,appeal,appeal_status,appeal_response,user:profiles!account_sanctions_user_id_fkey(display_name)",
         );
       if (filter === "pending") query.eq("appeal_status", "pending");
+      if (accountId) query.eq("user_id", accountId);
       return unwrap(
         await query
           .order("created_at", { ascending: false })
@@ -762,20 +792,40 @@ function Decisions({
           .returns<Decision[]>(),
       );
     },
-    [filter],
+    [filter, accountId],
   );
   return (
     <>
       <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
         Quyết định và khiếu nại tài khoản
       </Text>
+      {account && (
+        <Card style={{ padding: space.md }}>
+          <Text style={styles.label}>Đang xem: {account.display_name}</Text>
+          <View style={styles.row}>
+            <Button
+              title="Về hồ sơ tài khoản"
+              icon="arrowLeft"
+              minHeight={44}
+              secondary
+              onPress={() => onReturnAccount(account)}
+            />
+            <Button
+              title="Bỏ lọc tài khoản"
+              minHeight={44}
+              secondary
+              onPress={onClearAccount}
+            />
+          </View>
+        </Card>
+      )}
       <Chips
         value={filter}
         options={{ all: "Tất cả quyết định", pending: "Khiếu nại chờ xét" }}
         onChange={onFilterChange}
       />
       <List
-        key={filter}
+        key={JSON.stringify([filter, accountId])}
         load={load}
         version={version}
         empty={
@@ -795,21 +845,38 @@ function Decisions({
   );
 }
 
-function Accounts({ version, onChanged }: ListSection) {
+function Accounts({
+  version,
+  onChanged,
+  initialAccount,
+  onOpenDecisions,
+}: ListSection & {
+  initialAccount: Profile | null;
+  onOpenDecisions: (account: Profile) => void;
+}) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const { session } = useSession();
-  const columns = width >= 840;
-  const [term, setTerm] = useState("");
-  const [role, setRole] = useState("user");
+  const columns = width >= 1080;
+  const initialTerm = initialAccount?.id ?? "";
+  const [term, setTerm] = useState(initialTerm);
+  const [role, setRole] = useState(
+    initialAccount?.membership ? "admin" : "user",
+  );
   const [legacyOnly, setLegacyOnly] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(
+    initialAccount?.id ?? null,
+  );
   const load = useCallback<PageLoader<Profile>>(
     async (start, end) => {
       const query = supabase
         .from("profiles")
-        .select("id,display_name,suspended,membership:admins(user_id)");
-      if (term) query.ilike("display_name", literalPattern(term));
+        .select(
+          "id,display_name,suspended,created_at,membership:admins(user_id)",
+        );
+      if (uuid.test(term)) query.eq("id", term.toLowerCase());
+      else if (term) query.ilike("display_name", literalPattern(term));
       if (role === "user") query.is("membership", null);
       if (role === "admin") query.not("membership", "is", null);
       if (legacyOnly) query.eq("suspended", true);
@@ -831,17 +898,33 @@ function Accounts({ version, onChanged }: ListSection) {
           Quản lý tài khoản
         </Text>
         <Text style={styles.muted}>
-          Tra cứu tài khoản và phân biệt quyền quản trị. Kết quả xử lý vi phạm
-          nằm trong mục Chế tài và khiếu nại.
+          Tìm tài khoản để xem vai trò, chế tài gần đây và các khiếu nại liên
+          quan.
         </Text>
       </View>
-      <Card style={{ padding: space.lg, gap: space.md }}>
-        <Search
-          label="Tên tài khoản"
-          placeholder="Nhập tên hiển thị"
-          onSearch={setTerm}
-        />
-        <View style={{ gap: space.sm }}>
+      <Card
+        style={{
+          padding: space.lg,
+          gap: space.lg,
+          flexDirection: columns ? "row" : "column",
+        }}
+      >
+        <View
+          style={{ flex: columns ? 1 : undefined, minWidth: 0, gap: space.sm }}
+        >
+          <Search
+            label="Tên tài khoản"
+            placeholder="Tên hiển thị hoặc mã tài khoản"
+            initialTerm={initialTerm}
+            onSearch={(value) => {
+              setExpanded(null);
+              setTerm(value);
+            }}
+          />
+        </View>
+        <View
+          style={{ flex: columns ? 1 : undefined, minWidth: 0, gap: space.sm }}
+        >
           <Text style={styles.label}>Vai trò</Text>
           <Chips
             value={role}
@@ -850,13 +933,19 @@ function Accounts({ version, onChanged }: ListSection) {
               user: "Người dùng",
               admin: "Quản trị viên",
             }}
-            onChange={setRole}
+            onChange={(value) => {
+              setExpanded(null);
+              setRole(value);
+            }}
           />
           <Text style={styles.label}>Khóa tài khoản cũ</Text>
           <Chips
             value={legacyOnly ? "legacy" : "all"}
             options={{ all: "Mọi tài khoản", legacy: "Chỉ khóa cũ" }}
-            onChange={(value) => setLegacyOnly(value === "legacy")}
+            onChange={(value) => {
+              setExpanded(null);
+              setLegacyOnly(value === "legacy");
+            }}
           />
         </View>
       </Card>
@@ -871,6 +960,7 @@ function Accounts({ version, onChanged }: ListSection) {
           <Text style={[styles.label, { flex: 2 }]}>Tên tài khoản</Text>
           <Text style={[styles.label, { flex: 1 }]}>Vai trò</Text>
           <Text style={[styles.label, { flex: 1 }]}>Khóa cũ</Text>
+          <Text style={[styles.label, { flex: 1.45 }]}>Hồ sơ</Text>
         </View>
       )}
       <List
@@ -934,14 +1024,41 @@ function Accounts({ version, onChanged }: ListSection) {
                   {user.suspended ? "Đang khóa" : "Không khóa cũ"}
                 </Text>
               </View>
+              <View
+                style={{
+                  flex: columns ? 1.45 : undefined,
+                  alignItems: "flex-start",
+                  minWidth: 0,
+                }}
+              >
+                <Button
+                  title={expanded === user.id ? "Thu gọn hồ sơ" : "Xem hồ sơ"}
+                  accessibilityLabel={`${expanded === user.id ? "Thu gọn hồ sơ" : "Xem hồ sơ tài khoản"}: ${user.display_name}`}
+                  expanded={expanded === user.id}
+                  icon={expanded === user.id ? "close" : "documents"}
+                  minHeight={44}
+                  secondary
+                  onPress={() =>
+                    setExpanded(expanded === user.id ? null : user.id)
+                  }
+                />
+              </View>
             </View>
-            {user.suspended && (
-              <ModerationAction
-                target={user.id}
-                name={user.display_name}
-                actions={["restore"]}
-                onChanged={onChanged}
-              />
+            {expanded === user.id && (
+              <AdminAccountDetails
+                userId={user.id}
+                createdAt={user.created_at}
+                onOpenDecisions={() => onOpenDecisions(user)}
+              >
+                {user.suspended && (
+                  <ModerationAction
+                    target={user.id}
+                    name={user.display_name}
+                    actions={["restore"]}
+                    onChanged={onChanged}
+                  />
+                )}
+              </AdminAccountDetails>
             )}
           </Card>
         )}
