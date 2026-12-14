@@ -121,6 +121,15 @@ export type Report = {
   revision: number;
   reasons?: string[];
   return_unverified?: boolean;
+  self_recovered_at?: string | null;
+};
+export type MyReportActivity = {
+  report_id: string;
+  pending_count: number;
+  next_claim_id: string | null;
+  next_claim_status: string | null;
+  awaiting_peer: boolean;
+  suggestion_count: number;
 };
 export type Claim = {
   id: string;

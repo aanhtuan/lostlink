@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     model_enabled: bool = True
     cpu_threads: int = 2
     worker_enabled: bool = False
+    journey_geocoder_url: str = "https://photon.komoot.io/api/"
+    journey_router_url: str = "https://valhalla1.openstreetmap.de/route"
     journey_llm_url: str = ""
     journey_llm_model: str = ""
     journey_llm_api_key: str = ""

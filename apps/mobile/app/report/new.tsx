@@ -12,12 +12,15 @@ import * as Crypto from "expo-crypto";
 import {
   api,
   categories,
+  isMockMode,
   rpc,
   supabase,
   unwrap,
   type Report,
   type Media,
 } from "../../src/client";
+import { FoundPinField } from "../../src/FoundPinField";
+import { isDaNangArea, type MapPoint } from "../../src/journeyGeo";
 import { Icon } from "../../src/icons";
 import {
   appendPhoto,
@@ -89,6 +92,8 @@ function Form() {
     [category, setCategory] = useState("other"),
     [categoryTouched, setCategoryTouched] = useState(Boolean(edit)),
     [area, setArea] = useState("Đà Nẵng"),
+    [pin, setPin] = useState<MapPoint | null>(null),
+    [hadPin, setHadPin] = useState(false),
     [date, setDate] = useState(new Date().toISOString()),
     [photos, setPhotos] = useState<PickedPhoto[]>([]),
     [existing, setExisting] = useState<Media[]>([]),
@@ -114,6 +119,19 @@ function Form() {
     setCategoryTouched(true);
     setArea(r.area);
     setDate(r.occurred_at);
+    if (r.kind === "FOUND") {
+      let pins: MapPoint[];
+      if (isMockMode) {
+        pins = await rpc<MapPoint[]>("my_found_pin", { p_report_id: id });
+      } else {
+        const result = await supabase.rpc("my_found_pin", { p_report_id: id });
+        if (result.error && result.error.code !== "PGRST202") throw new Error(result.error.message);
+        pins = (result.data as MapPoint[] | null) ?? [];
+      }
+      const point = pins[0] ?? null;
+      setPin(point);
+      setHadPin(Boolean(point));
+    }
     setExisting(
       unwrap(await supabase.from("media").select("*").eq("report_id", edit)),
     );
@@ -203,7 +221,7 @@ function Form() {
     if (reviewPhoto || pendingReview)
       throw new Error(tr("Kiểm tra tất cả ảnh trước khi lưu.", "Review every photo before publishing."));
     if (!saved) {
-      await rpc("save_report", {
+      const payload = {
         p_id: id,
         p_kind: kind,
         p_title: title,
@@ -211,7 +229,16 @@ function Form() {
         p_category: category,
         p_area: area,
         p_occurred_at: at.toISOString(),
-      });
+      };
+      if (pin || hadPin) {
+        await rpc("save_report_with_found_pin", {
+          ...payload,
+          p_lat: kind === "FOUND" ? pin?.lat ?? null : null,
+          p_lng: kind === "FOUND" ? pin?.lng ?? null : null,
+        });
+      } else {
+        await rpc("save_report", payload);
+      }
       setSaved(true);
       setNotice("Tin đã lưu. Đang tải ảnh…");
     }
@@ -280,7 +307,10 @@ function Form() {
           FOUND: tr("Tôi nhặt được", "I found an item"),
         }}
         onChange={(v) => {
-          if (!saved) setKind(v);
+          if (!saved) {
+            if (v !== kind) setPin(null);
+            setKind(v);
+          }
         }}
       />
       <Field
@@ -347,8 +377,14 @@ function Form() {
         maxLength={120}
         value={area}
         editable={!saved}
-        onChangeText={setArea}
+        onChangeText={(value) => {
+          setArea(value);
+          if (value !== area) setPin(null);
+        }}
       />
+      {kind === "FOUND" && isDaNangArea(area) && (
+        <FoundPinField pin={pin} onChange={setPin} disabled={saved || a.busy} />
+      )}
       <DateTimeFields
         label={tr("Thời điểm mất / nhặt", "Lost / found time")}
         value={date}

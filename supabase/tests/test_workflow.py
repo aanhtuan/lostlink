@@ -498,3 +498,5 @@ def test_ai_match_radar_notifies_once_and_returns_reasons(users):
     assert matched
     assert "Tương đồng hình ảnh" in matched[0]["reasons"]
     assert "Cùng danh mục" in matched[0]["reasons"]
+    progress = rpc(claimant, "my_report_activity", {"p_report_ids": [lost_id]})
+    assert progress[0]["suggestion_count"] == len(suggestions)

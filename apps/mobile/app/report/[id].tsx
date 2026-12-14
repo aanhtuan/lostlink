@@ -51,7 +51,7 @@ export default function Detail() {
   return (
     <Page title={tr("Chi tiết tin đăng", "Report Details")} wide>
       <Gate>
-        <Content id={id} />
+        <Content key={id} id={id} />
       </Gate>
     </Page>
   );
@@ -76,14 +76,24 @@ function Content({ id }: { id: string }) {
     [claimId, setClaimId] = useState(""),
     [requestId] = useState(Crypto.randomUUID),
     [abuse, setAbuse] = useState(""),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [availability, setAvailability] = useState<
+      "loading" | "missing" | "deleted"
+    >("loading"),
+    [confirmation, setConfirmation] = useState<
+      "archive" | "delete" | "recovered" | null
+    >(null);
   const a = useAction();
 
   async function load() {
     const r = unwrap(
-      await supabase.from("reports").select("*").eq("id", id).single(),
-    ) as Report;
+      await supabase.from("reports").select("*").eq("id", id).maybeSingle(),
+    ) as Report | null;
     setReport(r);
+    if (!r) {
+      setAvailability("missing");
+      return;
+    }
     setMedia(
       unwrap(await supabase.from("media").select("*").eq("report_id", id)),
     );
@@ -127,22 +137,76 @@ function Content({ id }: { id: string }) {
     router.push({ pathname: "/claim/[id]", params: { id: c } });
   }
 
+  if (availability !== "loading" && !report)
+    return (
+      <Card>
+        <Text
+          accessibilityRole="header"
+          aria-level={2}
+          accessibilityLiveRegion="polite"
+          style={s.h2}
+        >
+          {availability === "deleted"
+            ? tr("Đã xóa tin vĩnh viễn", "Post permanently deleted")
+            : tr(
+                "Tin không còn tồn tại hoặc không thể xem",
+                "This post no longer exists or is unavailable",
+              )}
+        </Text>
+        <View style={s.row}>
+          <Button
+            title={tr("Về Khám phá", "Back to Discover")}
+            onPress={() => router.replace("/")}
+          />
+        </View>
+      </Card>
+    );
+
   if (!report)
     return (
       <Card>
         <ErrorText error={a.error} />
-        <View style={{ gap: space.md }}>
-          <SkeletonBox style={{ height: 28, width: "60%", borderRadius: 8 }} />
-          <SkeletonBox style={{ height: 18, width: "90%", borderRadius: 6 }} />
-          <SkeletonBox style={{ height: 180, width: 240, borderRadius: 16 }} />
-        </View>
-        <Text style={s.muted}>{tr("Đang tải tin…", "Loading report…")}</Text>
+        {a.error ? (
+          <Button
+            title={tr("Thử tải lại", "Try again")}
+            secondary
+            onPress={() => a.run(load)}
+          />
+        ) : (
+          <View style={{ gap: space.md }}>
+            <SkeletonBox
+              style={{ height: 28, width: "60%", borderRadius: 8 }}
+            />
+            <SkeletonBox
+              style={{ height: 18, width: "90%", borderRadius: 6 }}
+            />
+            <SkeletonBox
+              style={{ height: 180, width: 240, borderRadius: 16 }}
+            />
+            <Text style={s.muted}>
+              {tr("Đang tải tin…", "Loading report…")}
+            </Text>
+          </View>
+        )}
       </Card>
     );
 
   const owner = report.owner_id === session!.user.id;
   const isLost = report.kind === "LOST";
   const hints = verificationHints(report.category);
+  const canRemove = owner && !report.hidden && report.status === "open";
+  const canDelete =
+    owner && !report.hidden && ["open", "archived"].includes(report.status);
+  const confirmingRemoval = canRemove && confirmation === "archive";
+  const confirmingDeletion = canDelete && confirmation === "delete";
+  const canMarkRecovered = canRemove && isLost;
+  const confirmingRecovered = canMarkRecovered && confirmation === "recovered";
+
+  function toggleConfirmation(next: "archive" | "delete" | "recovered") {
+    a.setError("");
+    setNotice("");
+    setConfirmation(confirmation === next ? null : next);
+  }
 
   const mainColumn = (
     <View style={{ gap: space.lg }}>
@@ -156,8 +220,14 @@ function Content({ id }: { id: string }) {
                 dot
               />
               <StatusBadge
-                label={`${stateLabel(reportStatusKey(report.status, report.return_unverified))}${report.hidden ? tr(" · Đang ẩn", " · Hidden") : ""}`}
-                tone={report.status === "open" ? "neutral" : "amber"}
+                label={`${report.self_recovered_at ? tr("Đã tự tìm thấy", "Found it myself") : stateLabel(reportStatusKey(report.status, report.return_unverified))}${report.hidden ? tr(" · Đang ẩn", " · Hidden") : ""}`}
+                tone={
+                  report.self_recovered_at
+                    ? "emerald"
+                    : report.status === "open"
+                      ? "neutral"
+                      : "amber"
+                }
               />
             </View>
             <Text style={[s.muted, { fontSize: 13 }]}>
@@ -218,7 +288,7 @@ function Content({ id }: { id: string }) {
 
           <Text style={[s.text, { lineHeight: 26 }]}>{report.description}</Text>
 
-          {owner && report.status === "open" && (
+          {(canRemove || canDelete) && (
             <View
               style={[
                 s.row,
@@ -229,27 +299,144 @@ function Content({ id }: { id: string }) {
                 },
               ]}
             >
-              <Link
-                href={{ pathname: "/report/new", params: { edit: id } }}
-                asChild
-              >
+              {canMarkRecovered && (
                 <Button
-                  title={tr("Sửa tin", "Edit")}
-                  secondary
-                  onPress={() => {}}
+                  title={tr("Tôi đã tìm thấy đồ", "I found my item")}
+                  icon="check"
+                  minHeight={48}
+                  expanded={confirmingRecovered}
+                  disabled={a.busy}
+                  onPress={() => toggleConfirmation("recovered")}
                 />
-              </Link>
-              <Button
-                title={tr("Lưu trữ tin", "Archive")}
-                secondary
-                disabled={a.busy}
-                onPress={() =>
-                  a.run(async () => {
-                    await rpc("archive_report", { p_report_id: id });
-                    await load();
-                  })
-                }
-              />
+              )}
+              {canRemove && (
+                <Link
+                  href={{ pathname: "/report/new", params: { edit: id } }}
+                  asChild
+                >
+                  <Button
+                    title={tr("Sửa tin", "Edit")}
+                    secondary
+                    minHeight={48}
+                    onPress={() => {}}
+                  />
+                </Link>
+              )}
+              {canRemove && (
+                <Button
+                  title={tr("Gỡ tin", "Take down post")}
+                  secondary
+                  minHeight={48}
+                  expanded={confirmingRemoval}
+                  disabled={a.busy}
+                  onPress={() => toggleConfirmation("archive")}
+                />
+              )}
+              {canDelete && (
+                <Button
+                  title={tr("Xóa tin", "Delete post")}
+                  destructive
+                  minHeight={48}
+                  expanded={confirmingDeletion}
+                  disabled={a.busy}
+                  onPress={() => toggleConfirmation("delete")}
+                />
+              )}
+            </View>
+          )}
+          {(confirmingRemoval || confirmingDeletion || confirmingRecovered) && (
+            <View
+              style={{
+                gap: space.sm,
+                padding: space.md,
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: confirmingDeletion
+                  ? colors.redBorder
+                  : colors.line,
+                borderRadius: radius.control,
+              }}
+            >
+              <Text accessibilityRole="header" aria-level={3} style={s.h2}>
+                {confirmingDeletion
+                  ? tr("Xóa tin vĩnh viễn?", "Permanently delete this post?")
+                  : confirmingRecovered
+                    ? tr("Kết thúc tìm kiếm?", "End this search?")
+                    : tr(
+                        "Gỡ tin khỏi Khám phá?",
+                        "Take this post out of Discover?",
+                      )}
+              </Text>
+              <Text style={s.text} accessibilityLiveRegion="polite">
+                {confirmingDeletion
+                  ? tr(
+                      `Tin “${report.title}” và ảnh đính kèm sẽ bị xóa. Bạn không thể khôi phục tin này.`,
+                      `“${report.title}” and its photos will be deleted. You cannot restore this post.`,
+                    )
+                  : confirmingRecovered
+                    ? tr(
+                        "Tin sẽ rời Khám phá và vẫn nằm trong Tin của tôi. Các yêu cầu đang chờ sẽ đóng. Nếu đang có giao trả hoặc tranh chấp, hãy xử lý hồ sơ trước.",
+                        "The post will leave Discover and stay in My posts. Pending requests will close. Resolve any active handover or dispute first.",
+                      )
+                    : tr(
+                        "Tin sẽ biến mất khỏi Khám phá và kết quả tìm kiếm. Tin vẫn nằm trong Tin của tôi, và người có liên kết cũ vẫn có thể xem. Yêu cầu đang chờ sẽ bị từ chối.",
+                        "The post will disappear from Discover and search results. It stays in My reports, and people with an old link can still view it. Pending requests will be declined.",
+                      )}
+              </Text>
+              <View style={s.row}>
+                <Button
+                  title={tr("Giữ tin", "Keep post")}
+                  minHeight={48}
+                  secondary
+                  disabled={a.busy}
+                  onPress={() => {
+                    setConfirmation(null);
+                    a.setError("");
+                  }}
+                />
+                <Button
+                  title={
+                    confirmingDeletion
+                      ? tr("Xóa vĩnh viễn", "Delete permanently")
+                      : confirmingRecovered
+                        ? tr("Xác nhận đã tìm thấy", "Confirm item found")
+                        : tr("Xác nhận gỡ tin", "Confirm take down")
+                  }
+                  destructive={confirmingDeletion}
+                  minHeight={48}
+                  loading={a.busy}
+                  onPress={() =>
+                    a.run(async () => {
+                      if (confirmingDeletion) {
+                        await rpc("delete_own_report", { p_report_id: id });
+                        setConfirmation(null);
+                        setAvailability("deleted");
+                        setReport(null);
+                        return;
+                      }
+                      await rpc(
+                        confirmingRecovered
+                          ? "mark_report_self_recovered"
+                          : "archive_report",
+                        { p_report_id: id },
+                      );
+                      setConfirmation(null);
+                      await load();
+                      setNotice(
+                        confirmingRecovered
+                          ? tr(
+                              "Đã kết thúc tìm kiếm. Bạn có thể xem lại tin trong Tin của tôi.",
+                              "Search ended. You can revisit this post in My posts.",
+                            )
+                          : tr(
+                              "Đã gỡ tin. Bạn vẫn có thể xem tin trong Tin của tôi.",
+                              "Post taken down. You can still view it in My reports.",
+                            ),
+                      );
+                    })
+                  }
+                />
+              </View>
             </View>
           )}
           <ErrorText error={a.error} />
@@ -261,7 +448,12 @@ function Content({ id }: { id: string }) {
                 padding: space.md,
               }}
             >
-              <Text style={[s.text, { color: colors.ink }]}>{notice}</Text>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[s.text, { color: colors.ink }]}
+              >
+                {notice}
+              </Text>
             </View>
           )}
         </Card>

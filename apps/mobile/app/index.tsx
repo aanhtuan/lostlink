@@ -373,7 +373,6 @@ function Discovery() {
     [kind, setKind] = useState(""),
     [category, setCategory] = useState(""),
     [area, setArea] = useState(""),
-    [mine, setMine] = useState(false),
     [photo, setPhoto] = useState<PickedPhoto | null>(null),
     [notice, setNotice] = useState("");
   const [attempt, setAttempt] = useState<SearchAttempt | null>(null);
@@ -401,8 +400,7 @@ function Discovery() {
       )
       .order("created_at", { ascending: false })
       .range(from, to);
-    if (mine) q = q.eq("owner_id", session!.user.id);
-    else q = q.eq("status", "open").eq("hidden", false);
+    q = q.eq("status", "open").eq("hidden", false);
     if (nextKind) q = q.eq("kind", nextKind);
     if (nextCategory) q = q.eq("category", nextCategory);
     if (nextArea.trim()) q = q.ilike("area", `%${nextArea.trim()}%`);
@@ -434,7 +432,7 @@ function Discovery() {
   useFocusEffect(
     useCallback(() => {
       a.run(() => load({ page: 1 }));
-    }, [session?.user.id, mine]),
+    }, [session?.user.id]),
   );
 
   async function semantic(
@@ -467,7 +465,7 @@ function Discovery() {
       attempt.photo),
   );
   const relatedMode =
-    !attempt || mine
+    !attempt
       ? null
       : attempt.category && (attempt.text.trim() || attempt.photo)
         ? "category"
@@ -523,7 +521,7 @@ function Discovery() {
 
   const totalPages =
     totalCount && totalCount > 0 ? Math.ceil(totalCount / PAGE_SIZE) : 1;
-  const aiDisabled = a.busy || mine || (!text.trim() && !photo);
+  const aiDisabled = a.busy || (!text.trim() && !photo);
   const hasActiveFilter = Boolean(
     text.trim() || kind || category || area.trim() || photo,
   );
@@ -606,20 +604,14 @@ function Discovery() {
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={
-                mine
-                  ? tr("Xem tất cả tin", "All reports")
-                  : tr("Tin của tôi", "My reports")
-              }
-              onPress={() => setMine(!mine)}
+              accessibilityLabel={tr("Tin của tôi", "My posts")}
+              onPress={() => router.push("/report/mine")}
               style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
             >
               <Text
                 style={{ fontSize: 12, fontWeight: "600", color: colors.ink }}
               >
-                {mine
-                  ? tr("Tất cả tin", "All reports")
-                  : tr("Tin của tôi", "My reports")}
+                {tr("Tin của tôi", "My posts")}
               </Text>
               <Icon name="arrowUpRight" size={12} color={colors.muted} />
             </Pressable>
@@ -687,7 +679,7 @@ function Discovery() {
             returnKeyType="search"
             onSubmitEditing={() => {
               void a.run(() =>
-                photo && !mine ? semantic() : load({ page: 1 }),
+                photo ? semantic() : load({ page: 1 }),
               );
             }}
             style={ui.searchInput}
@@ -711,7 +703,7 @@ function Discovery() {
                 returnKeyType="search"
                 onSubmitEditing={() => {
                   void a.run(() =>
-                    photo && !mine ? semantic() : load({ page: 1 }),
+                    photo ? semantic() : load({ page: 1 }),
                   );
                 }}
                 style={ui.areaInput}
@@ -783,7 +775,7 @@ function Discovery() {
             accessibilityLabel={tr("Tìm từ khóa", "Search keywords")}
             disabled={a.busy}
             onPress={() =>
-              a.run(() => (photo && !mine ? semantic() : load({ page: 1 })))
+              a.run(() => (photo ? semantic() : load({ page: 1 })))
             }
             onHoverIn={() => setHoveredSearchBtn("go")}
             onHoverOut={() => setHoveredSearchBtn(null)}
@@ -962,11 +954,7 @@ function Discovery() {
                 {a.busy
                   ? tr("Đang tìm…", "Searching…")
                   : `${rows.length}${totalCount && totalCount > rows.length ? ` / ${totalCount}` : ""} ${tr("tin hiển thị", "reports shown")}`}
-                {mine
-                  ? tr(" · Tin của tôi", " · My reports")
-                  : attempt?.area.trim()
-                    ? ` · ${attempt.area.trim()}`
-                    : ""}
+                {attempt?.area.trim() ? ` · ${attempt.area.trim()}` : ""}
                 {notice ? ` · ${noticeLabel(notice)}` : ""}
               </Text>
             </View>
@@ -1041,7 +1029,7 @@ function Discovery() {
                 onChangeText={setArea}
                 returnKeyType="search"
                 onSubmitEditing={() => {
-                  void a.run(() => (photo && !mine ? semantic() : load()));
+                  void a.run(() => (photo ? semantic() : load()));
                 }}
               />
             </FadeInView>
@@ -1106,9 +1094,7 @@ function Discovery() {
                         "Chưa tìm thấy tin phù hợp",
                         "No matching reports found",
                       )
-                    : mine
-                      ? tr("Bạn chưa đăng tin nào", "You haven’t posted yet")
-                      : tr("Chưa có tin đang mở", "No open reports yet")
+                    : tr("Chưa có tin đang mở", "No open reports yet")
                 }
                 description={
                   hasSearch

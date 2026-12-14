@@ -42,6 +42,12 @@ const links = [
     icon: "search" as IconName,
   },
   {
+    href: "/report/mine" as const,
+    vi: "Tin của tôi",
+    en: "My posts",
+    icon: "documents" as IconName,
+  },
+  {
     href: "/claims" as const,
     vi: "Yêu cầu",
     en: "Claims",
