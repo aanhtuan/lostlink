@@ -1,79 +1,129 @@
 # LostLink
 
-**LostLink — AI-Powered Cross-Platform Lost and Found**
+**Ứng dụng tìm và giao trả đồ thất lạc có AI hỗ trợ, dùng trên Web, Android và iOS qua Expo Go.**
 
-Ứng dụng tìm và giao trả đồ thất lạc cho Android, iOS qua Expo Go và Web. MVP dùng Expo/TypeScript, Supabase với RLS và giao dịch PostgreSQL, FastAPI/worker CPU và SigLIP2 pretrained. Giao diện tiếng Việt, dữ liệu demo mặc định TP.HCM.
+LostLink giúp người mất và người nhặt tìm được tin phù hợp, xác minh bằng chứng riêng và hẹn giao trả. Giao diện dùng tiếng Việt. AI gợi ý tin và hỗ trợ điền bản nháp; việc xác minh quyền sở hữu do hai bên thực hiện.
 
-## Đã triển khai
+## Tính năng
 
-- Tài khoản email, xác thực/khôi phục mật khẩu và khôi phục phiên.
-- Đăng/sửa/lưu trữ tin mất/nhặt, tối đa ba ảnh, tìm từ khóa/bộ lọc.
-- AI nền với queue có lease/retry/version, tìm kiếm ảnh/văn bản và tối đa năm gợi ý đối ứng.
-- Bằng chứng riêng, duyệt yêu cầu nguyên tử, chat, hẹn gặp/hủy, người giao xác nhận hoàn tất và người nhận báo chưa nhận được đồ.
-- Thông báo trong app, quản trị Web, ẩn tin, hồ sơ giải trình, chế tài có xét duyệt, khiếu nại và nhật ký quản trị.
-- Chuẩn hóa ảnh/xóa EXIF, private Storage, RLS, kiểm thử phân quyền và cạnh tranh đồng thời.
+### Người dùng
 
-AI gợi ý tin liên quan, không chứng minh quyền sở hữu. Không chatbot, thanh toán, tiền thưởng, giao hàng, bản đồ trực tiếp, push, offline sync hoặc phát hành cửa hàng.
+- **Tài khoản:** đăng ký bằng email, xác thực email, đăng nhập và đặt lại mật khẩu.
+- **Đăng và tìm tin:** đăng, sửa hoặc lưu trữ tin mất/nhặt; đính kèm tối đa ba ảnh. Tìm theo từ khóa, bộ lọc, ảnh hoặc mô tả. AI có thể gợi ý tối đa năm tin đối ứng. Khi AI chưa sẵn sàng, vẫn có thể đăng tin và tìm theo từ khóa.
+- **Ảnh an toàn hơn:** xem gợi ý vùng nhạy cảm để che QR hoặc chữ có dạng số giấy tờ, mã sinh viên hay email; kiểm tra ảnh đã che trước khi đăng. Xem [hướng dẫn che ảnh](docs/photo-privacy.md).
+- **Tìm theo hành trình tại Đà Nẵng:** đăng nhập để tìm tin nhặt theo các điểm đã ghé. Bản Web có thể vẽ và dò tin dọc tuyến chính hoặc tuyến thay thế; trên điện thoại vẫn tìm được theo khu vực. Xem [hướng dẫn hành trình](docs/journey-search.md).
+- **Kết nối và giao trả:** người mất gửi yêu cầu từ tin nhặt; người nhặt cũng có thể phản hồi từ tin mất. Sau khi người đăng tin duyệt, hai bên chat riêng, hẹn gặp, thêm ghim Google Maps nếu cần và đề xuất chia sẻ số điện thoại hoặc email nếu người nhận đồng ý. Sau khi giao đồ theo lịch đã được đồng ý, người giao xác nhận hoàn tất. Người nhận có thể báo chưa nhận được đồ từ thông báo trong app.
 
-## Bàn giao và trách nhiệm tài khoản
+### Quản trị viên (Web)
 
-Kết nối hỗ trợ cả hai chiều: từ tin **Nhặt được**, người mất gửi yêu cầu nhận đồ; từ tin **Mất đồ**, người nhặt chọn **Tôi nhặt được đồ này** và gửi thông tin riêng. Người đăng tin duyệt kết nối trước khi mở chat. Người giữ đồ cần đối chiếu bằng chứng sở hữu trước khi giao, kể cả khi chính họ là người gửi kết nối.
+- Theo dõi tin đăng và hồ sơ chờ xử lý; ẩn hoặc hiện lại tin có lý do.
+- Xét báo cáo và tranh chấp, tiếp nhận giải trình, ghi căn cứ trước khi áp dụng chế tài, xử lý khiếu nại và tra cứu nhật ký.
+- Xem hồ sơ thuộc phạm vi xử lý. Bằng chứng sở hữu gốc, tin nhắn, thông tin liên lạc riêng và địa điểm hẹn chính xác chỉ dành cho hai bên. Quản trị viên không xác nhận giao đồ thay người dùng.
 
-Sau khi đưa đồ, người giao bấm “Xác nhận đã giao đồ” thì hệ thống hoàn tất ngay và thông báo cho người nhận. Không cần mã hay người nhận bấm xác nhận. Nếu chưa nhận được đồ, người nhận mở yêu cầu từ thông báo để báo cáo. Hai bên vẫn báo cáo được sau khi giao trả. Quản trị viên xem hồ sơ, ghi căn cứ/lý do và xác nhận đã cho hai bên cơ hội giải trình trước khi cảnh cáo, hạn chế yêu cầu nhận đồ hoặc đình chỉ 7 ngày. Người bị xử lý vẫn xem hồ sơ và khiếu nại khi bị đình chỉ. Không tự động phạt vì số báo cáo hay im lặng; không phạt tiền hoặc giả định quyền cưỡng chế ngoài đời. [Đặc tả và task/nhánh](specs/007-handover-accountability/tasks.md).
+LostLink có hai vai trò tài khoản: **Người dùng** và **Quản trị viên**. Người mất và người nhặt là hai bên của một lượt giao trả; cùng một tài khoản có thể đăng cả hai loại tin.
 
-## Chạy nhanh
+## Công nghệ
+
+| Thành phần                | Công nghệ và vai trò                                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Frontend                  | Expo SDK 58, Expo Router, React Native, React Native Web, TypeScript                                                        |
+| Backend                   | Python 3.12, FastAPI, Uvicorn; API xử lý ảnh, tìm kiếm và hành trình                                                        |
+| Cơ sở dữ liệu và xác thực | Supabase Auth, PostgreSQL, Row Level Security (RLS), Storage riêng, Realtime                                                |
+| AI và tìm kiếm            | [SigLIP2 pretrained](https://huggingface.co/google/siglip2-base-patch16-224) chạy trên CPU, pgvector, worker xử lý hàng đợi |
+| Tuyến đường trên Web      | Leaflet, dữ liệu bản đồ OpenStreetMap, Photon tìm tọa độ, Valhalla tính tuyến                                               |
+| Kiểm thử                  | Playwright cho luồng trên Web, pytest cho API và tích hợp Supabase                                                          |
+
+## Cài đặt và chạy local
+
+Cần **Git, Node.js 22+, npm, Docker đang chạy, Python 3.12 và [uv](https://docs.astral.sh/uv/getting-started/installation/)**. Nếu đã tải repo, bắt đầu từ `npm ci` trong thư mục gốc.
+
+### 1. Cơ sở dữ liệu và tài khoản thử
 
 ```bash
+git clone https://github.com/aanhtuan/lostlink.git
+cd lostlink
 npm ci
 npm run db:start
-python scripts/configure_local.py
+```
+
+Supabase local cung cấp API tại `http://127.0.0.1:56321`, PostgreSQL tại `127.0.0.1:56322` và [hộp thư thử](http://127.0.0.1:56324) để mở email xác thực hoặc đặt lại mật khẩu. Khi kết nối bằng công cụ quản lý database, dùng thông tin từ `npx supabase status` trên máy của bạn: lấy tên người dùng, mật khẩu và tên cơ sở dữ liệu từ **Database URL**. Đây là thông tin kết nối PostgreSQL, tách biệt với tài khoản đăng nhập LostLink.
+
+Với stack local mới, sinh cấu hình và tài khoản demo từ thư mục gốc:
+
+```bash
+python3 scripts/configure_local.py
 uv sync --project services/ai --locked
 uv run --project services/ai python scripts/seed_demo.py
 ```
 
-Chạy API trong `services/ai`:
+Script tạo `apps/mobile/.env`, `services/ai/.env` và ghi bốn tài khoản demo vào `artifacts/local-demo.json`. Hai tệp `.env` và tệp tài khoản demo chỉ dùng trên máy của bạn và được Git bỏ qua. Nếu đã có cấu hình local, xem lại trước khi chạy script vì script ghi đè hai tệp `.env`.
+
+### 2. Cấu hình môi trường
+
+Thiết lập local ở trên tự điền các biến cần thiết. Nếu trỏ vào môi trường khác, dùng các tệp mẫu sau:
+
+| Tệp mẫu                              | Biến chính                                                                                                                                                                                                                             |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Frontend](apps/mobile/.env.example) | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_API_URL`. Frontend chỉ dùng khóa publishable/anon.                                                                                                           |
+| [Backend](services/ai/.env.example)  | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `WORKER_DATABASE_ROLE`, `WORKER_STORAGE_TOKEN`, `API_URL` và `ALLOWED_ORIGINS`. Khóa service role, mật khẩu DB và token worker chỉ đặt trên máy chủ. |
+
+Xem [hướng dẫn chạy chi tiết](docs/runbook.md) để biết cách áp dụng migration cho stack đang có dữ liệu và đặt URL callback xác thực. Thiết lập máy chủ riêng và HTTPS nằm trong [hướng dẫn triển khai](docs/deployment.md).
+
+### 3. Chạy backend
+
+Mở terminal riêng từ thư mục gốc:
 
 ```bash
+cd services/ai
 WORKER_ENABLED=true uv run uvicorn lostlink_ai.main:app --host 127.0.0.1 --port 8008 --no-access-log
 ```
 
-Chạy Web từ thư mục gốc:
+Mở [trạng thái API](http://127.0.0.1:8008/health) để kiểm tra dịch vụ đã chạy. Lần đầu dùng AI có thể cần tải trọng số mô hình. Để nhận gợi ý vùng chữ nhạy cảm khi chạy API trực tiếp, cài Tesseract với dữ liệu tiếng Việt và tiếng Anh; xem [cấu hình OCR](docs/photo-privacy.md).
+
+### 4. Chạy frontend Web
+
+Trong terminal khác, từ thư mục gốc:
 
 ```bash
 npm run web -w apps/mobile -- --port 8081
 ```
 
-Mở **http://localhost:8081**. Xem tài khoản demo local trong `artifacts/local-demo.json` (private, Git bỏ qua). Hướng dẫn điện thoại, APK, cấu hình và kiểm thử: [docs/runbook.md](docs/runbook.md).
+Mở [LostLink Web](http://localhost:8081) và đăng nhập bằng một tài khoản demo. Tài khoản quản trị dùng cùng màn hình đăng nhập; sau khi xác thực trên Web, ứng dụng mở trang quản trị.
 
-## Tài liệu và bằng chứng
+## Chạy thử trên Android và iOS
 
-- [Đặc tả MVP](specs/001-lostlink-mvp/spec.md), [kế hoạch](specs/001-lostlink-mvp/plan.md), [tasks](specs/001-lostlink-mvp/tasks.md).
-- [Thiết kế dữ liệu](specs/001-lostlink-mvp/data-model.md), [contracts](specs/001-lostlink-mvp/contracts/api.md).
-- [APK demo cho Android emulator](artifacts/lostlink-local-emulator.apk) và [video demo Web tự động](artifacts/lostlink-web-demo.webm) được tạo local, bị Git bỏ qua.
-- [Kết quả kiểm tra và phần chưa nghiệm thu](docs/verification.md).
-- [Giao diện Impeccable + UI UX Pro Max](specs/006-ui-refinement/evidence.md), [hệ thống thiết kế](apps/mobile/DESIGN.md).
-- [AI pretrained và đánh giá](docs/ai-evaluation.md), [phép đo CPU](docs/cpu-benchmark.json).
-- [Triển khai/chi phí](docs/deployment.md).
+1. Cài [Expo Go](https://expo.dev/go) tương thích với **Expo SDK 58**. Kết nối điện thoại và máy chạy LostLink vào cùng mạng.
+2. Trong `apps/mobile/.env`, đặt `EXPO_PUBLIC_SUPABASE_URL` và `EXPO_PUBLIC_API_URL` theo IP LAN của máy, ví dụ `http://192.168.1.10:56321` và `http://192.168.1.10:8008`. Trên điện thoại, `localhost` chỉ chính điện thoại.
+3. Chạy lại lệnh backend ở trên với `--host 0.0.0.0`. Từ thư mục gốc, chạy `npm run start -w apps/mobile -- --lan` để hiện QR của phiên.
+4. **Android:** mở Expo Go và quét QR trong terminal. **iOS:** quét cùng QR bằng Camera rồi mở trong Expo Go.
 
-Repository đã có mã ứng dụng chạy local; HTTPS Cloud, kiểm thử thiết bị thật, dataset AI và ngân sách VPS còn cần bằng chứng riêng. Không xem Web export hay kiểm thử local là nghiệm thu production. Không commit `.env`, service key hoặc credentials demo.
+Mã QR được sinh khi chạy Expo và trỏ về máy của bạn. Để tạo APK Android thử nghiệm hoặc cấu hình callback cho Expo Go, xem [hướng dẫn chạy chi tiết](docs/runbook.md).
 
-## Cấu trúc
+## Hướng dẫn sử dụng
 
-```text
-apps/mobile/               Expo Router, React Native + Web
-services/ai/               FastAPI, media, SigLIP2, worker, evaluator
-supabase/migrations/       Schema, RLS, private buckets, RPC giao dịch
-supabase/tests/            Auth/email, RLS, đồng thời, media, AI integration
-scripts/                   Cấu hình và dữ liệu local riêng
-specs/001-lostlink-mvp/    Đặc tả tích hợp và traceability
-specs/002..005-*/          Đặc tả/kế hoạch/tasks/bằng chứng riêng từng nhóm
-.github/workflows/        CI ứng dụng/backend/integration
-```
+1. Mở **Khám phá** để tìm tin hoặc bấm **Đăng tin mới** rồi chọn **Tôi mất đồ** / **Tôi nhặt được**. Điền thông tin, chọn ảnh nếu có và kiểm tra nội dung trước khi đăng.
+2. Dùng hai tài khoản demo ở hai phiên trình duyệt riêng. Từ tin nhặt, người mất gửi yêu cầu kèm dấu hiệu nhận biết riêng. Từ tin mất, người nhặt bấm **Tôi nhặt được đồ này** để gửi thông tin cho người đăng.
+3. Người đăng duyệt yêu cầu trong **Yêu cầu**. Hai bên đối chiếu bằng chứng, chat và thống nhất lịch hẹn. Sau khi thực sự giao đồ, người giao bấm **Xác nhận đã giao đồ** để hoàn tất, không cần mã hay xác nhận lại từ người nhận. Người nhận kiểm tra **Thông báo** và có thể báo chưa nhận được đồ nếu cần.
+4. Để thử vai trò quản trị, đăng nhập tài khoản admin trên Web, mở hồ sơ từ mục **Việc cần xử lý** và đối chiếu kết quả trong **Nhật ký**. Dùng tài khoản ngoài cuộc để kiểm tra rằng họ không xem được nội dung trao đổi riêng.
 
-## Spec Kit
+Xem [kịch bản demo đầy đủ](docs/demo-script.md) để trình diễn bằng dữ liệu thử hoặc [hướng dẫn kiểm thử tự động](docs/runbook.md#kiểm-tra).
 
-Constitution 1.0.1: [.specify/memory/constitution.md](.specify/memory/constitution.md).
-Dùng các skill đã cài trong `.agents/skills`: `specify → clarify → plan → checklist → tasks → analyze → implement → converge`.
-Không sửa source template để thay đổi quy tắc của dự án; ghi yêu cầu và bằng chứng vào thư mục feature. [GitHub Spec Kit](https://github.com/github/spec-kit).
+## Tài liệu API và Postman
 
-Giấy phép mô hình pretrained: [model card SigLIP2](https://huggingface.co/google/siglip2-base-patch16-224). Trọng số không được đưa vào repository.
+- **Swagger UI:** mở [`/docs`](http://127.0.0.1:8008/docs) khi FastAPI đang chạy.
+- **Postman:** chọn **Import**, dán URL OpenAPI `http://127.0.0.1:8008/openapi.json`. Dùng `http://127.0.0.1:8008` làm URL gốc và thử `GET /health` trước. Với endpoint yêu cầu đăng nhập, chọn **Bearer Token** và dùng access token của tài khoản thử Supabase.
+- [Hợp đồng API và Supabase RPC](specs/001-lostlink-mvp/contracts/api.md) · [Hợp đồng bàn giao và xử lý tranh chấp](specs/007-handover-accountability/contracts/api.md).
+
+## Cấu trúc và kiểm chứng
+
+| Đường dẫn                                  | Nội dung                                                   |
+| ------------------------------------------ | ---------------------------------------------------------- |
+| [`apps/mobile/`](apps/mobile/)             | Ứng dụng Expo dùng chung cho Web và điện thoại             |
+| [`services/ai/`](services/ai/)             | FastAPI, xử lý ảnh, tìm kiếm và worker                     |
+| [`supabase/`](supabase/)                   | Migration, phân quyền, giao dịch và kiểm thử cơ sở dữ liệu |
+| [`specs/`](specs/) · [`docs/`](docs/)      | Đặc tả, hướng dẫn vận hành và bằng chứng kiểm chứng        |
+| [`.github/workflows/`](.github/workflows/) | Kiểm tra tự động trên GitHub Actions                       |
+
+Tham khảo [đặc tả MVP](specs/001-lostlink-mvp/spec.md), [thiết kế dữ liệu](specs/001-lostlink-mvp/data-model.md), [thiết kế giao diện](apps/mobile/DESIGN.md), [kết quả kiểm thử](docs/verification.md), [đánh giá AI](docs/ai-evaluation.md) và [phép đo CPU](docs/cpu-benchmark.json). Dự án theo [quy ước Spec Kit](.specify/memory/constitution.md).
+
+Repo hướng dẫn chạy và kiểm thử local. Bằng chứng local chưa xác nhận môi trường HTTPS công khai, kiểm thử trên thiết bị thật hay chất lượng AI trên bộ dữ liệu thực. APK và video thử được tạo local theo [hướng dẫn chạy](docs/runbook.md) và [kịch bản demo](docs/demo-script.md).
