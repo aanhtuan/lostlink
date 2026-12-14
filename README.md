@@ -12,7 +12,7 @@ Cài [Expo Go tương thích SDK 58](https://expo.dev/go). Trên **Android**, m�
 | :-----------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------: |
 | <img src="docs/assets/expo-go-android.png" width="200" alt="Mã QR mở LostLink Demo trên Android"> | <img src="docs/assets/expo-go-ios.png" width="200" alt="Mã QR mở LostLink Demo trên iOS"> |
 
-Đây là bản demo giao diện với dữ liệu mô phỏng; bạn có thể mở ngay mà không cần cài Supabase. Để thử tài khoản, chat và AI với backend thật, dùng [hướng dẫn chạy local](#cài-đặt-và-chạy-local).
+Hai mã trên mở bản demo giao diện với dữ liệu mô phỏng. Để thử tài khoản, chat và AI với Supabase chạy trong Docker trên máy của bạn, dùng [hướng dẫn chạy local](#cài-đặt-và-chạy-local).
 
 [Xem bản phát hành demo trên Expo](https://expo.dev/accounts/atuna132/projects/lostlink-demo/updates/91722ed4-5d80-4fe5-bed3-017168e9e1d6)
 
@@ -40,16 +40,16 @@ LostLink có hai vai trò tài khoản: **Người dùng** và **Quản trị vi
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Frontend                  | Expo SDK 58, Expo Router, React Native, React Native Web, TypeScript                                                        |
 | Backend                   | Python 3.12, FastAPI, Uvicorn; API xử lý ảnh, tìm kiếm và hành trình                                                        |
-| Cơ sở dữ liệu và xác thực | Supabase Auth, PostgreSQL, Row Level Security (RLS), Storage riêng, Realtime                                                |
+| Cơ sở dữ liệu và xác thực | Supabase Auth, PostgreSQL, Row Level Security (RLS), Storage riêng, Realtime; môi trường local chạy trong Docker            |
 | AI và tìm kiếm            | [SigLIP2 pretrained](https://huggingface.co/google/siglip2-base-patch16-224) chạy trên CPU, pgvector, worker xử lý hàng đợi |
 | Tuyến đường trên Web      | Leaflet, dữ liệu bản đồ OpenStreetMap, Photon tìm tọa độ, Valhalla tính tuyến                                               |
 | Kiểm thử                  | Playwright cho luồng trên Web, pytest cho API và tích hợp Supabase                                                          |
 
 ## Cài đặt và chạy local
 
-Cần **Git, Node.js 22+, npm, Docker đang chạy, Python 3.12 và [uv](https://docs.astral.sh/uv/getting-started/installation/)**. Nếu đã tải repo, bắt đầu từ `npm ci` trong thư mục gốc.
+Cần **Git, Node.js 22+, npm, Docker Engine hoặc Docker Desktop đang chạy, Python 3.12 và [uv](https://docs.astral.sh/uv/getting-started/installation/)**. Nếu đã tải repo, bắt đầu từ `npm ci` trong thư mục gốc.
 
-### 1. Cơ sở dữ liệu và tài khoản thử
+### 1. Chạy Supabase bằng Docker
 
 ```bash
 git clone https://github.com/aanhtuan/lostlink.git
@@ -58,7 +58,22 @@ npm ci
 npm run db:start
 ```
 
-Supabase local cung cấp API tại `http://127.0.0.1:56321`, PostgreSQL tại `127.0.0.1:56322` và [hộp thư thử](http://127.0.0.1:56324) để mở email xác thực hoặc đặt lại mật khẩu. Khi kết nối bằng công cụ quản lý database, dùng thông tin từ `npx supabase status` trên máy của bạn: lấy tên người dùng, mật khẩu và tên cơ sở dữ liệu từ **Database URL**. Đây là thông tin kết nối PostgreSQL, tách biệt với tài khoản đăng nhập LostLink.
+Lệnh `npm run db:start` gọi Supabase CLI để tạo và chạy các container Docker cho dự án `lostlink`, theo cấu hình trong [`supabase/config.toml`](supabase/config.toml). Nếu các container đã chạy, dùng lại stack đó.
+
+| Dịch vụ local                                | Địa chỉ                                            |
+| -------------------------------------------- | -------------------------------------------------- |
+| API Supabase (Auth, Storage, Realtime)       | `http://127.0.0.1:56321`                           |
+| PostgreSQL                                   | `127.0.0.1:56322`                                  |
+| Hộp thư thử cho xác thực và đặt lại mật khẩu | [`http://127.0.0.1:56324`](http://127.0.0.1:56324) |
+
+Kiểm tra container cơ sở dữ liệu và mở PostgreSQL ngay trong Docker:
+
+```bash
+docker ps --filter 'name=^/supabase_db_lostlink$'
+docker exec -it -u postgres supabase_db_lostlink psql -d postgres
+```
+
+Trong `psql`, dùng `\dt public.*` để xem danh sách bảng và `\q` để thoát. Nếu dùng DBeaver hoặc công cụ tương tự trên máy, lấy tên người dùng, mật khẩu và tên cơ sở dữ liệu từ **Database URL** trong kết quả `npx supabase status`. Thông tin PostgreSQL tách biệt với tài khoản đăng nhập LostLink.
 
 Với stack local mới, sinh cấu hình và tài khoản demo từ thư mục gốc:
 
@@ -109,7 +124,7 @@ Mở [LostLink Web](http://localhost:8081) và đăng nhập bằng một tài k
 3. Chạy lại lệnh backend ở trên với `--host 0.0.0.0`. Từ thư mục gốc, chạy `npm run start -w apps/mobile -- --lan` để hiện QR của phiên.
 4. **Android:** mở Expo Go và quét QR trong terminal. **iOS:** quét cùng QR bằng Camera rồi mở trong Expo Go.
 
-Mã QR được sinh khi chạy Expo và trỏ về máy của bạn. Để tạo APK Android thử nghiệm hoặc cấu hình callback cho Expo Go, xem [hướng dẫn chạy chi tiết](docs/runbook.md).
+Mã QR trong terminal mở ứng dụng kết nối với Supabase Docker qua mạng LAN. Để tạo APK Android thử nghiệm hoặc cấu hình callback cho Expo Go, xem [hướng dẫn chạy chi tiết](docs/runbook.md).
 
 ## Hướng dẫn sử dụng
 
