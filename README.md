@@ -12,7 +12,7 @@ Cài [Expo Go tương thích SDK 58](https://expo.dev/go). Trên **Android**, m�
 | :-----------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------: |
 | <img src="docs/assets/expo-go-android.png" width="200" alt="Mã QR mở LostLink Demo trên Android"> | <img src="docs/assets/expo-go-ios.png" width="200" alt="Mã QR mở LostLink Demo trên iOS"> |
 
-Hai mã trên mở bản demo giao diện với dữ liệu mô phỏng. Để thử tài khoản, chat và AI với Supabase chạy trong Docker trên máy của bạn, dùng [hướng dẫn chạy local](#cài-đặt-và-chạy-local).
+Hai mã trên mở bản demo giao diện với dữ liệu mô phỏng. Để thử tài khoản, chat và AI có kết nối Supabase chạy bằng Docker, dùng [hướng dẫn chạy local](#cài-đặt-và-chạy-local). Kết quả quét 1 km bên dưới đến từ bản thử local riêng.
 
 [Xem bản phát hành demo trên Expo](https://expo.dev/accounts/atuna132/projects/lostlink-demo/updates/91722ed4-5d80-4fe5-bed3-017168e9e1d6)
 
@@ -33,6 +33,26 @@ Hai mã trên mở bản demo giao diện với dữ liệu mô phỏng. Để t
 - Xem hồ sơ thuộc phạm vi xử lý. Bằng chứng sở hữu gốc, tin nhắn, thông tin liên lạc riêng và địa điểm hẹn chính xác chỉ dành cho hai bên. Quản trị viên không xác nhận giao đồ thay người dùng.
 
 LostLink có hai vai trò tài khoản: **Người dùng** và **Quản trị viên**. Người mất và người nhặt là hai bên của một lượt giao trả; cùng một tài khoản có thể đăng cả hai loại tin.
+
+## Tìm tin nhặt được khi không nhớ đường
+
+Mở **Khám phá → Tìm theo hành trình**. Kể lại các nơi bạn nhớ đã ghé, bấm **Tách lời kể**, rồi kiểm tra món đồ, mốc và ngày trước khi tìm. Bạn cũng có thể điền tay. Tính năng hành trình hiện tìm tin **nhặt được** tại Đà Nẵng.
+
+| Bạn nhớ gì?                  | Cách tìm trên bản thử local                                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Một địa điểm, ví dụ Cầu Rồng | **Xác định mốc**, rồi quét **300 m**. Có thể mở rộng lên **500 m** rồi **1 km** từ mốc.                                                                                                           |
+| Hai hoặc ba điểm đã đi qua   | Trên Web, chọn **Vẽ tuyến đường**. Bắt đầu ở **150 m** tính từ tuyến, rồi mở rộng lên **300 m** hoặc **1 km**. Nếu bản đồ trả về tuyến khác, bật **Không nhớ rõ đường đã đi** để dò các tuyến đó. |
+
+Với tin nhặt được, **Ghim vị trí** giúp LostLink tính theo khoảng cách. Vì vậy, tin ở một đường khác tên vẫn có thể xuất hiện nếu ghim nằm trong phạm vi. Tin chưa có ghim dùng tên khu vực và hiển thị riêng. Tin gần nhiều tuyến chỉ xuất hiện một lần.
+
+**Bằng chứng thử trên web ở chiều rộng 375 px** — Qwen chạy thật, tài khoản và tin đều là dữ liệu thử. Bài dò tuyến phụ dùng hình dạng tuyến cố định để đối chiếu kết quả.
+
+|                                                                      Quét quanh Cầu Rồng                                                                      |                                                                       Dò tuyến phụ                                                                       |
+| :-----------------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| <img src="docs/assets/journey-landmark-1km.png" width="280" alt="Kết quả quét quanh Cầu Rồng, có tin ở đường khác và tin chưa có ghim ở nhóm Có thể gần đây"> | <img src="docs/assets/journey-alternate-1km.png" width="280" alt="Kết quả có tin sạc dự phòng chỉ xuất hiện sau khi mở rộng phạm vi tuyến phụ lên 1 km"> |
+|                      Tin tai nghe ở đường khác chỉ xuất hiện khi mở từ 500 m lên 1 km. Tin ngoài 1 km, khác ngày và tin báo mất bị loại.                      |           Nhớ Duy Tân và Nguyễn Hữu Thọ nhưng quên đường rẽ. Dò tuyến phụ tìm được tin ở Xô Viết Nghệ Tĩnh; mở rộng tới 1 km tìm thêm một tin.           |
+
+Qwen có thể nhầm một nơi chỉ _định ghé_ thành nơi đã ghé, nên hãy giữ bước kiểm tra mốc. Phạm vi 1 km và quét quanh mốc ở đây là kết quả từ **bản thử local**; cần bản mã có hỗ trợ và migration tương ứng để chạy các mức này. QR Expo Go phía trên vẫn dành cho bản demo giao diện. Xem [hướng dẫn hành trình](docs/journey-search.md).
 
 ## Công nghệ
 
@@ -100,17 +120,17 @@ Xem [hướng dẫn chạy chi tiết](docs/runbook.md) để biết cách áp d
 
 LLM gợi ý tên món đồ và tối đa ba điểm đã ghé từ lời kể. SigLIP2 vẫn xử lý tìm theo ảnh/văn bản và gợi ý tin liên quan mà không cần cấu hình LLM.
 
-Sau bước tạo cấu hình local, thêm các dòng sau vào **`services/ai/.env`** và thay URL, tên model bằng thông tin của nhà cung cấp:
+Sau bước tạo cấu hình local, thêm các dòng sau vào **`services/ai/.env`**. Ví dụ dưới đây dùng **Qwen 2.5 1.5B**, với máy chủ model chạy trong Docker trên cổng `11439` và FastAPI chạy trên cùng máy:
 
 ```dotenv
-JOURNEY_LLM_URL=https://llm.example.com/v1/chat/completions
-JOURNEY_LLM_MODEL=your-model-id
+JOURNEY_LLM_URL=http://127.0.0.1:11439/v1/chat/completions
+JOURNEY_LLM_MODEL=qwen2.5-1.5b-instruct
 JOURNEY_LLM_API_KEY=
 ```
 
-Endpoint phải tương thích OpenAI Chat Completions và hỗ trợ phản hồi JSON (`response_format: json_object`). Điền `JOURNEY_LLM_API_KEY` nếu endpoint yêu cầu khóa; giữ khóa ở backend. Nếu FastAPI chạy trong Docker, dùng URL truy cập được từ container.
+Hãy bật máy chủ model trước khi thử; `npm run db:start` chỉ chạy Supabase. Có thể thay URL và tên model của nhà cung cấp khác. Endpoint phải tương thích OpenAI Chat Completions và hỗ trợ phản hồi JSON (`response_format: json_object`). Điền `JOURNEY_LLM_API_KEY` nếu endpoint yêu cầu khóa; giữ khóa ở backend. Nếu FastAPI chạy trong Docker, dùng URL truy cập được từ container.
 
-Khởi động lại FastAPI, vào **Khám phá → Tìm theo hành trình → Tách lời kể** để thử. Phản hồi của `POST /journey/interpret` có `source: "llm"` khi hệ thống dùng được gợi ý từ model. Khi thiếu URL hoặc model, hoặc nhà cung cấp lỗi, hệ thống vẫn tách lời kể bằng quy tắc (`source: "rules"`). Xem [hướng dẫn hành trình và dữ liệu gửi đến nhà cung cấp](docs/journey-search.md).
+Khởi động lại FastAPI, vào **Khám phá → Tìm theo hành trình → Tách lời kể** để thử. Phản hồi của `POST /journey/interpret` có `source: "llm"` khi hệ thống dùng được gợi ý từ model. Khi thiếu URL hoặc model, hoặc nhà cung cấp lỗi, hệ thống vẫn tách lời kể bằng quy tắc (`source: "rules"`). Xem [hướng dẫn hành trình và dữ liệu gửi đến nhà cung cấp](docs/journey-search.md). Qwen chỉ điền gợi ý từ lời kể; cơ sở dữ liệu dùng tọa độ để lọc phạm vi tìm kiếm.
 
 ### 3. Chạy backend
 
