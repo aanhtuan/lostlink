@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import {
+  reportStatusKey,
   rpc,
   supabase,
   unwrap,
@@ -247,7 +248,7 @@ function MyReportCard({
   report: OwnReport;
   activity?: MyReportActivity;
 }) {
-  const { tr, categoryLabel } = useI18n();
+  const { tr, categoryLabel, stateLabel } = useI18n();
   const s = useStyles();
   const lost = report.kind === "LOST";
   const open = report.status === "open" && !report.hidden;
@@ -279,13 +280,18 @@ function MyReportCard({
     );
     tone = "emerald";
   } else if (report.status === "returned") {
-    status = report.return_unverified
-      ? tr("Giao trả chưa xác minh", "Return unverified")
-      : tr("Đã giao trả", "Returned");
-    hint = tr(
-      "Mở tin để xem lại thông tin giao trả.",
-      "Open the post to review the return.",
+    status = stateLabel(
+      reportStatusKey(report.status, report.return_unverified),
     );
+    hint = report.return_unverified
+      ? tr(
+          "Việc bàn giao chưa được xác minh.",
+          "The handover could not be verified.",
+        )
+      : tr(
+          "Mở tin để xem lại thông tin giao trả.",
+          "Open the post to review the return.",
+        );
     tone = report.return_unverified ? "amber" : "emerald";
   } else if (report.status === "archived") {
     status = tr("Đã gỡ tin", "Post taken down");
@@ -348,7 +354,7 @@ function MyReportCard({
   }
 
   return (
-    <Card>
+    <Card testID={`my-report-${report.id}`}>
       <View style={s.row}>
         <StatusBadge
           label={lost ? tr("Mất đồ", "Lost") : tr("Nhặt được", "Found")}
