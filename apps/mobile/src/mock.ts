@@ -790,6 +790,12 @@ export async function mockRpc<T = unknown>(
       return suggestions as T;
     }
 
+    case "my_found_pin": {
+      const found = db.reports.find((r) => r.id === args.p_report_id && r.owner_id === userId);
+      return (found?.found_pin ? [found.found_pin] : []) as T;
+    }
+
+    case "save_report_with_found_pin":
     case "save_report": {
       const idx = db.reports.findIndex((r) => r.id === args.p_id);
       const next = {
@@ -806,6 +812,7 @@ export async function mockRpc<T = unknown>(
         hidden: false,
         ai_status: "ready",
         revision: idx >= 0 ? db.reports[idx].revision + 1 : 1,
+        found_pin: args.p_lat != null && args.p_lng != null ? { lat: args.p_lat, lng: args.p_lng } : null,
       };
       if (idx >= 0) db.reports[idx] = next;
       else db.reports.unshift(next);
