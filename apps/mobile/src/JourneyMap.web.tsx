@@ -38,6 +38,7 @@ export function JourneyMap({
   alternatePaths,
   stops,
   pin,
+  searchRadius,
   onPick,
   onReady,
   label,
@@ -119,6 +120,24 @@ export function JourneyMap({
           });
         }
 
+        if (initialPin && searchRadius) {
+          const area = leaflet
+            .circle(initialPin, {
+              radius: searchRadius,
+              color: "#006c56",
+              weight: 2,
+              fillOpacity: 0.12,
+              interactive: false,
+              className: "lostlink-landmark-radius",
+            })
+            .addTo(map);
+          map.fitBounds(area.getBounds(), {
+            padding: [24, 24],
+            maxZoom: 16,
+            animate: false,
+          });
+        }
+
         stops?.forEach((point, index) => {
           const marker = leaflet.marker(point, {
             icon: leaflet.divIcon({
@@ -162,7 +181,7 @@ export function JourneyMap({
       mapRef.current = null;
       pinRef.current = null;
     };
-  }, [path, alternatePaths, stops]);
+  }, [path, alternatePaths, stops, searchRadius]);
 
   useEffect(() => {
     if (pin) {
@@ -184,10 +203,15 @@ export function JourneyMap({
       )}
       {state === "partial" && (
         <Text accessibilityLiveRegion="polite" style={s.muted}>
-          {tr(
-            "Không tải được bản đồ nền. Tuyến vẫn dùng được để tìm; khi đặt ghim, hãy nhập tọa độ.",
-            "Map tiles could not load. The route can still be searched; enter coordinates when dropping a pin.",
-          )}
+          {searchRadius
+            ? tr(
+                "Không tải được bản đồ nền. Bạn vẫn có thể quét quanh mốc đã xác nhận.",
+                "Map tiles could not load. You can still search near the confirmed landmark.",
+              )
+            : tr(
+                "Không tải được bản đồ nền. Tuyến vẫn dùng được để tìm; khi đặt ghim, hãy nhập tọa độ.",
+                "Map tiles could not load. The route can still be searched; enter coordinates when dropping a pin.",
+              )}
         </Text>
       )}
       {state === "error" && (

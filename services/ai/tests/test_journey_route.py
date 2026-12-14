@@ -114,3 +114,33 @@ def test_routes_keep_distinct_reasonable_alternates_and_exclude_large_detours():
     assert [r["distance_m"] for r in routes(primary, comparable)] == [1000, 1400]
     assert [r["distance_m"] for r in routes(comparable, detour)] == [1000, 1400]
     assert [r["distance_m"] for r in journey_route.route_options({"trip": primary, "alternates": None}, stops)] == [1000]
+
+
+def test_landmark_accepts_one_public_place_or_coordinates(monkeypatch):
+    calls = []
+    point = {"lat": 16.0601, "lng": 108.2285}
+
+    async def lookup(client, url, query):
+        calls.append(query)
+        return {"point": point, "label": "Cầu Rồng, Đà Nẵng"} if query == "Cầu Rồng, Đà Nẵng" else None
+
+    monkeypatch.setattr(journey_route, "settings", lambda: SimpleNamespace(
+        journey_geocoder_url="https://test.example/geocoder",
+    ))
+    monkeypatch.setattr(journey_route, "lookup_place", lookup)
+    client = TestClient(app)
+    endpoint = "/journey/landmark"
+    assert client.post(endpoint, json={"landmark": "Cầu Rồng"}).status_code == 401
+    app.dependency_overrides[identity] = lambda: Identity("user", "token")
+    try:
+        response = client.post(endpoint, json={"landmark": "gần Cầu Rồng, Đà Nẵng"})
+        assert response.status_code == 200
+        assert response.json() == {"point": point, "label": "Cầu Rồng, Đà Nẵng", "area_hint": "Cầu Rồng"}
+        coords = client.post(endpoint, json={"landmark": "16.0601, 108.2285"})
+        assert coords.json() == {"point": point, "label": "16.0601, 108.2285", "area_hint": None}
+        assert client.post(endpoint, json={"landmark": "21.03, 105.8"}).status_code == 422
+        assert client.post(endpoint, json={"landmark": "Cầu Rồng test@example.test"}).status_code == 422
+        assert client.post(endpoint, json={"landmark": "địa điểm không có"}).status_code == 422
+        assert calls == ["Cầu Rồng, Đà Nẵng", "địa điểm không có"]
+    finally:
+        app.dependency_overrides.pop(identity, None)
