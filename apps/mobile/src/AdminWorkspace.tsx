@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Text, View, useWindowDimensions } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Link, useFocusEffect } from "expo-router";
 import {
   AdminDashboard,
@@ -9,6 +9,7 @@ import {
 import { AdminOverview, type OverviewMetric } from "./AdminOverview";
 import { AdminAccountDetails } from "./AdminAccountDetails";
 import { Icon } from "./icons";
+import { FadeInView, SkeletonBox } from "./motion";
 import { font, radius, space, useTheme } from "./theme";
 import { CaseRecord, SanctionReview, type Sanction } from "./Accountability";
 import { reportStatusKey, rpc, supabase, unwrap, type Report } from "./client";
@@ -319,12 +320,22 @@ function List<T extends { id: string | number }>({
   return (
     <View style={{ gap: flush ? 0 : 12 }}>
       {busy && (
-        <Text
+        <View
           accessibilityRole="status"
-          style={[styles.muted, flush && { padding: space.lg }]}
+          accessibilityLabel="Đang tải dữ liệu quản trị"
+          style={{ gap: space.sm, padding: flush ? space.lg : 0 }}
         >
-          Đang tải…
-        </Text>
+          {[0, 1, 2].map((i) => (
+            <SkeletonBox
+              key={i}
+              style={{
+                width: "100%",
+                height: flush ? 54 : 76,
+                borderRadius: radius.sm,
+              }}
+            />
+          ))}
+        </View>
       )}
       {!busy && Boolean(result.error) && (
         <>
@@ -342,9 +353,16 @@ function List<T extends { id: string | number }>({
         </Text>
       )}
       {!busy &&
-        result.rows
-          .slice(0, pageSize)
-          .map((row) => <View key={row.id}>{render(row)}</View>)}
+        result.rows.slice(0, pageSize).map((row, index) => (
+          <FadeInView
+            key={row.id}
+            delay={Math.min(index * 30, 180)}
+            duration={280}
+            distance={6}
+          >
+            {render(row)}
+          </FadeInView>
+        ))}
       {(page > 0 || (result?.rows.length ?? 0) > pageSize) && (
         <View style={[styles.row, flush && { padding: space.lg }]}>
           <Button
@@ -390,8 +408,8 @@ function Queue({
   );
   return (
     <>
-      <View style={{ gap: space.xs }}>
-        <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
+      <View style={{ gap: 6 }}>
+        <Text accessibilityRole="header" aria-level={2} style={styles.title}>
           Hàng đợi hồ sơ
         </Text>
         <Text style={styles.muted}>
@@ -437,44 +455,100 @@ function Queue({
 
 function QueueRow({ row, onOpen }: { row: Abuse; onOpen: () => void }) {
   const styles = useStyles();
+  const { colors, isDark } = useTheme();
   const { dateLocale } = useI18n();
+  const [hovered, setHovered] = useState(false);
+  const isDispute = row.claim_id !== null;
+
   return (
-    <View testID={`admin-queue-${row.id}`}>
-      <Card style={{ padding: space.lg, gap: space.sm }}>
-        <View style={styles.row}>
-          <Text style={styles.muted}>
-            {caseKind(row)} · #{reference(row.id)}
-          </Text>
+    <Pressable
+      testID={`admin-queue-${row.id}`}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      style={{
+        backgroundColor: hovered
+          ? isDark
+            ? "#17171a"
+            : colors.surface
+          : colors.card,
+        borderWidth: 1,
+        borderColor: hovered
+          ? isDark
+            ? "#38383f"
+            : colors.inputLine
+          : colors.line,
+        borderRadius: radius.card,
+        padding: space.lg,
+        gap: space.sm,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: space.sm,
+        }}
+      >
+        <View style={[styles.row, { gap: 6 }]}>
+          <StatusBadge
+            label={caseKind(row)}
+            tone={isDispute ? "amber" : "neutral"}
+            uppercase={false}
+          />
           <StatusBadge
             label={row.resolved ? "Đã xử lý" : "Đang chờ"}
-            tone={row.resolved ? "neutral" : "amber"}
+            tone={row.resolved ? "emerald" : "amber"}
+            dot={!row.resolved}
             uppercase={false}
           />
         </View>
-        <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
-          {caseTitle(row)}
+        <Text
+          style={[styles.muted, { fontFamily: font.mono, fontSize: 12 }]}
+        >
+          #{reference(row.id)}
         </Text>
-        <Text numberOfLines={2} style={styles.text}>
-          {row.reason}
-        </Text>
-        <Text style={styles.muted}>
-          {row.resolved_at ? "Đã xử lý lúc " : "Tiếp nhận lúc "}
+      </View>
+
+      <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
+        {caseTitle(row)}
+      </Text>
+      <Text numberOfLines={2} style={[styles.text, { color: colors.muted }]}>
+        {row.reason}
+      </Text>
+
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: space.sm,
+          paddingTop: space.sm,
+          marginTop: 2,
+          borderTopWidth: 1,
+          borderColor: colors.line,
+        }}
+      >
+        <Text
+          style={[styles.muted, { fontFamily: font.mono, fontSize: 12 }]}
+        >
+          {row.resolved_at ? "Đã xử lý · " : "Tiếp nhận · "}
           {new Date(row.resolved_at ?? row.created_at).toLocaleString(
             dateLocale,
           )}
         </Text>
-        <View style={{ alignItems: "flex-start" }}>
-          <Button
-            title="Xem hồ sơ"
-            accessibilityLabel={`Xem hồ sơ: ${caseTitle(row)}, mã ${reference(row.id)}`}
-            icon="arrowRight"
-            secondary
-            minHeight={44}
-            onPress={onOpen}
-          />
-        </View>
-      </Card>
-    </View>
+        <Button
+          title="Xem hồ sơ"
+          accessibilityLabel={`Xem hồ sơ: ${caseTitle(row)}, mã ${reference(row.id)}`}
+          icon="arrowRight"
+          secondary
+          minHeight={44}
+          onPress={onOpen}
+        />
+      </View>
+    </Pressable>
   );
 }
 
@@ -921,15 +995,12 @@ function Posts({ version, onChanged }: ListSection) {
   );
   return (
     <>
-      <View style={{ gap: space.xs }}>
-        <Text style={[styles.label, { color: colors.emerald }]}>
-          NỘI DUNG · LOSTLINK
-        </Text>
+      <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" aria-level={2} style={styles.title}>
           Kiểm duyệt tin đăng
         </Text>
         <Text style={styles.muted}>
-          Tìm tin, kiểm tra trạng thái và quản lý hiển thị.
+          Tìm tin, kiểm tra trạng thái và quản lý hiển thị công khai.
         </Text>
       </View>
       <Card style={{ padding: space.lg, gap: space.md }}>
@@ -982,7 +1053,15 @@ function Posts({ version, onChanged }: ListSection) {
             ].map(([label, grow]) => (
               <Text
                 key={label}
-                style={[styles.label, { flex: Number(grow), minWidth: 0 }]}
+                style={{
+                  flex: Number(grow),
+                  minWidth: 0,
+                  fontSize: 11,
+                  fontWeight: "600",
+                  letterSpacing: 0.7,
+                  textTransform: "uppercase",
+                  color: colors.muted,
+                }}
               >
                 {label}
               </Text>
@@ -1020,15 +1099,24 @@ function PostRow({
 }) {
   const styles = useStyles();
   const { stateLabel } = useI18n();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const [hovered, setHovered] = useState(false);
+
   return (
-    <View
+    <Pressable
       testID="admin-post-row"
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       style={{
         borderTopWidth: 1,
         borderColor: colors.line,
+        backgroundColor: hovered
+          ? isDark
+            ? "#17171a"
+            : colors.surface
+          : colors.card,
         paddingHorizontal: space.lg,
-        paddingVertical: space.md,
+        paddingVertical: 14,
         gap: space.md,
       }}
     >
@@ -1050,7 +1138,7 @@ function PostRow({
               style={{
                 flex: table ? postColumns.title : undefined,
                 minWidth: 0,
-                gap: space.xs,
+                gap: 4,
               }}
             >
               <Link
@@ -1058,13 +1146,16 @@ function PostRow({
                 accessibilityLabel={`Xem chi tiết: ${post.title}`}
                 style={[
                   styles.label,
-                  { textDecorationLine: "underline", color: colors.emerald },
+                  {
+                    color: colors.ink,
+                    textDecorationLine: hovered ? "underline" : "none",
+                  },
                 ]}
                 numberOfLines={2}
               >
                 {post.title}
               </Link>
-              <Text style={styles.muted} numberOfLines={1}>
+              <Text style={[styles.muted, { fontSize: 12.5 }]} numberOfLines={1}>
                 {post.area}
               </Text>
             </View>
@@ -1077,6 +1168,7 @@ function PostRow({
             >
               <StatusBadge
                 label={post.kind === "LOST" ? "Báo mất" : "Nhặt được"}
+                tone={post.kind === "LOST" ? "amber" : "emerald"}
               />
             </View>
             <View
@@ -1084,10 +1176,10 @@ function PostRow({
                 flex: table ? postColumns.status : undefined,
                 minWidth: 0,
                 alignItems: "flex-start",
-                gap: space.xs,
+                gap: 4,
               }}
             >
-              <Text style={styles.muted}>
+              <Text style={[styles.muted, { fontSize: 12.5 }]}>
                 {stateLabel(
                   reportStatusKey(post.status, post.return_unverified),
                 )}
@@ -1095,6 +1187,7 @@ function PostRow({
               <StatusBadge
                 label={post.hidden ? "Đã ẩn" : "Đang hiển thị"}
                 tone={post.hidden ? "amber" : "emerald"}
+                dot
               />
             </View>
             <View
@@ -1110,7 +1203,7 @@ function PostRow({
           </View>
         )}
       />
-    </View>
+    </Pressable>
   );
 }
 
@@ -1154,13 +1247,15 @@ function Decisions({
   );
   return (
     <>
-      <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-        Quyết định và khiếu nại tài khoản
-      </Text>
-      <Text style={styles.muted}>
-        Xem quyết định đã ban hành hoặc lọc Khiếu nại chờ xét để xử lý yêu cầu
-        xem lại.
-      </Text>
+      <View style={{ gap: 6 }}>
+        <Text accessibilityRole="header" aria-level={2} style={styles.title}>
+          Quyết định và khiếu nại
+        </Text>
+        <Text style={styles.muted}>
+          Xem quyết định đã ban hành hoặc lọc Khiếu nại chờ xét để xử lý yêu cầu
+          xem lại.
+        </Text>
+      </View>
       {account && (
         <Card style={{ padding: space.md }}>
           <Text style={styles.label}>Đang xem: {account.display_name}</Text>
@@ -1255,8 +1350,8 @@ function Accounts({
 
   return (
     <>
-      <View style={{ gap: space.xs }}>
-        <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
+      <View style={{ gap: 6 }}>
+        <Text accessibilityRole="header" aria-level={2} style={styles.title}>
           Quản lý tài khoản
         </Text>
         <Text style={styles.muted}>
@@ -1452,30 +1547,88 @@ async function loadOverviewActivity() {
 
 function History({ version }: { version: number }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   const { dateLocale } = useI18n();
   return (
     <>
-      <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-        Nhật ký quản trị
-      </Text>
-      <List
-        load={loadHistory}
-        version={version}
-        empty="Chưa có thao tác được ghi lại."
-        render={(row) => (
-          <Card>
-            <Text style={styles.h2}>
-              {auditLabels[row.action] ?? row.action}
-            </Text>
-            <Text style={styles.text}>{row.note}</Text>
-            <Text style={styles.muted}>
-              {row.actor?.display_name ?? row.actor_id} ·{" "}
-              {new Date(row.created_at).toLocaleString(dateLocale)}
-            </Text>
-            <Text style={styles.muted}>Hồ sơ: {row.target}</Text>
-          </Card>
-        )}
-      />
+      <View style={{ gap: 6 }}>
+        <Text accessibilityRole="header" aria-level={2} style={styles.title}>
+          Nhật ký quản trị
+        </Text>
+        <Text style={styles.muted}>
+          Mọi thao tác kiểm duyệt, ẩn tin và quyết định tranh chấp đều được lưu
+          lại minh bạch.
+        </Text>
+      </View>
+      <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+        <List
+          load={loadHistory}
+          version={version}
+          flush
+          empty="Chưa có thao tác được ghi lại."
+          render={(row) => (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "flex-start",
+                gap: space.md,
+                paddingHorizontal: space.lg,
+                paddingVertical: 14,
+                borderTopWidth: 1,
+                borderColor: colors.line,
+              }}
+            >
+              <View
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: radius.sm,
+                  backgroundColor: colors.surface,
+                  borderWidth: 1,
+                  borderColor: colors.line,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginTop: 2,
+                }}
+              >
+                <Icon name="clock" size={14} color={colors.muted} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: space.sm,
+                  }}
+                >
+                  <StatusBadge
+                    label={auditLabels[row.action] ?? row.action}
+                    tone="neutral"
+                    uppercase={false}
+                  />
+                  <Text
+                    style={[
+                      styles.muted,
+                      { fontFamily: font.mono, fontSize: 11.5 },
+                    ]}
+                  >
+                    {new Date(row.created_at).toLocaleString(dateLocale)}
+                  </Text>
+                </View>
+                <Text style={styles.text}>{row.note}</Text>
+                <Text style={[styles.muted, { fontSize: 12.5 }]}>
+                  {row.actor?.display_name ?? row.actor_id} ·{" "}
+                  <Text style={{ fontFamily: font.mono }}>
+                    Hồ sơ: {row.target}
+                  </Text>
+                </Text>
+              </View>
+            </View>
+          )}
+        />
+      </Card>
     </>
   );
 }

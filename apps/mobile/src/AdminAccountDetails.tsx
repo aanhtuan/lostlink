@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { supabase, unwrap } from "./client";
-import { font, space, useTheme } from "./theme";
+import { FadeInView, SkeletonBox } from "./motion";
+import { font, radius, space, useTheme } from "./theme";
 import { Button, ErrorText, StatusBadge, useI18n, useStyles } from "./ui";
 
 type RecentDecision = {
@@ -80,7 +81,9 @@ export function AdminAccountDetails({
   const snapshot = result?.attempt === attempt ? result : undefined;
 
   return (
-    <View
+    <FadeInView
+      duration={260}
+      distance={6}
       style={{
         borderTopWidth: 1,
         borderColor: colors.line,
@@ -88,14 +91,30 @@ export function AdminAccountDetails({
         gap: space.md,
       }}
     >
-      <View style={{ gap: space.xs, minWidth: 0 }}>
-        <Text accessibilityRole="header" aria-level={3} style={styles.h2}>
+      <View
+        style={{
+          gap: 4,
+          minWidth: 0,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.line,
+          borderRadius: radius.sm,
+          padding: space.md,
+        }}
+      >
+        <Text accessibilityRole="header" aria-level={3} style={styles.label}>
           Hồ sơ tài khoản
         </Text>
         {createdAt && (
-          <Text style={styles.muted}>Ngày tham gia: {date(createdAt)}</Text>
+          <Text style={[styles.muted, { fontSize: 12.5 }]}>
+            Ngày tham gia:{" "}
+            <Text style={{ fontFamily: font.mono }}>{date(createdAt)}</Text>
+          </Text>
         )}
-        <Text selectable style={[styles.muted, { fontFamily: font.mono }]}>
+        <Text
+          selectable
+          style={[styles.muted, { fontFamily: font.mono, fontSize: 12 }]}
+        >
           Mã tài khoản: {userId}
         </Text>
       </View>
@@ -104,9 +123,10 @@ export function AdminAccountDetails({
           Chế tài gần đây
         </Text>
         {!snapshot ? (
-          <Text accessibilityRole="status" style={styles.muted}>
-            Đang tải chế tài của tài khoản…
-          </Text>
+          <View accessibilityRole="status" style={{ gap: 6 }}>
+            <SkeletonBox style={{ width: "60%", height: 14, borderRadius: 4 }} />
+            <SkeletonBox style={{ width: "40%", height: 12, borderRadius: 4 }} />
+          </View>
         ) : snapshot.decisions === null ? (
           <View style={{ gap: space.sm, alignItems: "flex-start" }}>
             <ErrorText error="Chưa tải được chế tài của tài khoản này." />
@@ -168,6 +188,6 @@ export function AdminAccountDetails({
         </View>
       </View>
       {children}
-    </View>
+    </FadeInView>
   );
 }

@@ -1,17 +1,18 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Icon, type IconName } from "./icons";
+import { FadeInView } from "./motion";
 import { radius, space, useTheme } from "./theme";
 import { Button, Card, StatusBadge, useI18n, useStyles } from "./ui";
 
 const navigation = {
-  overview: { label: "Tổng quan", icon: "monitor" },
-  queue: { label: "Việc cần xử lý", icon: "alertTriangle" },
-  posts: { label: "Tin đăng", icon: "documents" },
-  sanctions: { label: "Chế tài và khiếu nại", icon: "shield" },
-  accounts: { label: "Tài khoản", icon: "user" },
-  audit: { label: "Nhật ký", icon: "clock" },
-} satisfies Record<string, { label: string; icon: IconName }>;
+  overview: { vi: "Tổng quan", en: "Overview", icon: "monitor" },
+  queue: { vi: "Việc cần xử lý", en: "Action Queue", icon: "alertTriangle" },
+  posts: { vi: "Tin đăng", en: "Reports", icon: "documents" },
+  sanctions: { vi: "Chế tài & khiếu nại", en: "Sanctions & Appeals", icon: "shield" },
+  accounts: { vi: "Tài khoản", en: "Accounts", icon: "user" },
+  audit: { vi: "Nhật ký", en: "Audit Log", icon: "clock" },
+} satisfies Record<string, { vi: string; en: string; icon: IconName }>;
 
 export type AdminSection = keyof typeof navigation;
 export type QueueKind = "all" | "disputes" | "complaints";
@@ -35,6 +36,9 @@ export function AdminDashboard({
   const compact = width < 610;
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const sectionLabel = (key: AdminSection) =>
+    tr(navigation[key].vi, navigation[key].en);
+
   return (
     <View
       style={{
@@ -44,84 +48,113 @@ export function AdminDashboard({
         minWidth: 0,
       }}
     >
-      <Card
-        style={{
-          width: desktop ? 204 : undefined,
-          padding: space.sm,
-          gap: space.md,
-        }}
-      >
-        <View
+      <FadeInView duration={340} distance={8}>
+        <Card
           style={{
-            padding: space.sm,
-            gap: space.sm,
-            flexDirection: compact ? "row" : "column",
-            alignItems: compact ? "center" : "flex-start",
-            flexWrap: "wrap",
-            justifyContent: "space-between",
+            width: desktop ? 240 : undefined,
+            padding: 10,
+            gap: space.md,
           }}
         >
-          <Text accessibilityRole="header" aria-level={1} style={styles.h2}>
-            {tr("Quản trị LostLink", "LostLink Admin")}
-          </Text>
-          <StatusBadge
-            label="Quản trị viên"
-            tone="neutral"
-            uppercase={false}
-            dot
-          />
-        </View>
-        {compact && (
-          <DashboardButton
-            label={menuOpen ? "Thu gọn mục quản trị" : "Mở mục quản trị"}
-            currentSection={navigation[section].label}
-            icon="filters"
-            active={false}
-            expanded={menuOpen}
-            expand
-            onPress={() => setMenuOpen((open) => !open)}
-          />
-        )}
-        {(!compact || menuOpen) && (
-          <>
-            <View
-              style={{
-                flexDirection: desktop ? "column" : "row",
-                flexWrap: "wrap",
-                gap: space.xs,
-              }}
-            >
-              {(Object.keys(navigation) as AdminSection[]).map((key) => (
-                <DashboardButton
-                  key={key}
-                  active={key === section}
-                  icon={navigation[key].icon}
-                  label={navigation[key].label}
-                  onPress={() => {
-                    onSelect(key);
-                    setMenuOpen(false);
-                  }}
-                  expand={desktop}
+          <View
+            style={{
+              paddingHorizontal: 8,
+              paddingTop: 6,
+              paddingBottom: 8,
+              gap: 8,
+              flexDirection: compact ? "row" : "column",
+              alignItems: compact ? "center" : "flex-start",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              borderBottomWidth: 1,
+              borderBottomColor: colors.line,
+            }}
+          >
+            <View style={{ gap: 4 }}>
+              <Text
+                accessibilityRole="header"
+                aria-level={1}
+                style={[styles.h2, { fontSize: 16.5 }]}
+              >
+                {tr("Quản trị LostLink", "LostLink Admin")}
+              </Text>
+              {!compact && (
+                <StatusBadge
+                  label={tr("Quản trị viên", "Administrator")}
+                  tone="emerald"
+                  dot
+                  pulse
                 />
-              ))}
+              )}
             </View>
-            <View
-              style={{
-                borderTopWidth: 1,
-                borderColor: colors.line,
-                paddingTop: space.md,
-              }}
-            >
-              <Button
-                title="Làm mới dữ liệu"
-                icon="refresh"
-                secondary
-                onPress={refresh}
+            {compact && (
+              <StatusBadge
+                label={tr("Quản trị viên", "Admin")}
+                tone="emerald"
+                dot
               />
-            </View>
-          </>
-        )}
-      </Card>
+            )}
+          </View>
+
+          {compact && (
+            <DashboardButton
+              label={
+                menuOpen
+                  ? tr("Thu gọn mục quản trị", "Collapse navigation")
+                  : tr("Mở mục quản trị", "Open navigation")
+              }
+              currentSection={sectionLabel(section)}
+              icon="filters"
+              active={false}
+              expanded={menuOpen}
+              expand
+              onPress={() => setMenuOpen((open) => !open)}
+            />
+          )}
+
+          {(!compact || menuOpen) && (
+            <>
+              <View
+                style={{
+                  flexDirection: desktop ? "column" : "row",
+                  flexWrap: "wrap",
+                  gap: 4,
+                }}
+              >
+                {(Object.keys(navigation) as AdminSection[]).map((key) => (
+                  <DashboardButton
+                    key={key}
+                    active={key === section}
+                    icon={navigation[key].icon}
+                    label={sectionLabel(key)}
+                    onPress={() => {
+                      onSelect(key);
+                      setMenuOpen(false);
+                    }}
+                    expand={desktop}
+                  />
+                ))}
+              </View>
+              <View
+                style={{
+                  borderTopWidth: 1,
+                  borderColor: colors.line,
+                  paddingTop: space.md,
+                }}
+              >
+                <Button
+                  title={tr("Làm mới dữ liệu", "Refresh data")}
+                  icon="refresh"
+                  secondary
+                  fullWidth={desktop}
+                  onPress={refresh}
+                />
+              </View>
+            </>
+          )}
+        </Card>
+      </FadeInView>
+
       <View
         style={{
           flex: desktop ? 1 : undefined,
@@ -153,10 +186,12 @@ function DashboardButton({
   expanded?: boolean;
   currentSection?: string;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useStyles();
+  const { tr } = useI18n();
   const [focus, setFocus] = useState(false);
   const [hover, setHover] = useState(false);
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -171,43 +206,86 @@ function DashboardButton({
       style={({ pressed }) => ({
         flexDirection: "row",
         alignItems: "center",
-        gap: space.sm,
+        gap: 10,
         width: expand ? "100%" : undefined,
         maxWidth: "100%",
-        minHeight: 44,
-        paddingHorizontal: space.sm,
-        paddingVertical: space.sm,
+        minHeight: 40,
+        paddingHorizontal: 8,
+        paddingVertical: 7,
         borderWidth: 1,
-        borderRadius: radius.control,
+        borderRadius: radius.sm,
         borderColor: focus
           ? colors.focus
           : active
             ? colors.inputLine
-            : "transparent",
+            : hover
+              ? colors.line
+              : "transparent",
         backgroundColor: active
-          ? colors.greenSoft
-          : hover || pressed
-            ? colors.surface
-            : "transparent",
+          ? isDark
+            ? "#1c1c20"
+            : colors.surfaceHover
+          : pressed
+            ? colors.surfaceHover
+            : hover
+              ? colors.surface
+              : "transparent",
       })}
     >
-      <Icon name={icon} size={16} color={active ? colors.ink : colors.muted} />
+      <View
+        style={{
+          width: 26,
+          height: 26,
+          borderRadius: radius.xs,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: active ? colors.green : colors.surface,
+          borderWidth: 1,
+          borderColor: active ? colors.green : colors.line,
+        }}
+      >
+        <Icon
+          name={icon}
+          size={13}
+          color={active ? colors.onPrimary : hover ? colors.ink : colors.muted}
+        />
+      </View>
       <View style={{ flexShrink: 1, minWidth: 0, gap: 2 }}>
         <Text
+          numberOfLines={1}
           style={[
             styles.text,
-            { fontSize: 13, fontWeight: active ? "700" : "500" },
+            {
+              fontSize: 13,
+              lineHeight: 18,
+              fontWeight: active ? "600" : "500",
+              color: active || hover ? colors.ink : colors.muted,
+            },
           ]}
         >
           {label}
         </Text>
         {currentSection && !expanded && (
-          <Text style={styles.muted}>Đang xem: {currentSection}</Text>
+          <Text style={[styles.muted, { fontSize: 11.5 }]}>
+            {tr("Đang xem:", "Viewing:")} {currentSection}
+          </Text>
         )}
       </View>
-      {active && expand && (
-        <View style={{ marginLeft: "auto" }}>
-          <Icon name="chevronRight" size={14} color={colors.ink} />
+      {expand && (active || hover) && (
+        <View
+          style={{
+            marginLeft: "auto",
+            transform:
+              hover && !active && Platform.OS === "web"
+                ? [{ translateX: 2 }]
+                : undefined,
+          }}
+        >
+          <Icon
+            name="chevronRight"
+            size={13}
+            color={active ? colors.ink : colors.muted}
+          />
         </View>
       )}
     </Pressable>

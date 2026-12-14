@@ -465,15 +465,71 @@ const db: Record<string, AnyRow[]> = {
       created_at: hoursAgo(5),
     },
   ],
-  abuse_reports: [],
-  account_sanctions: [],
+  abuse_reports: [
+    {
+      id: "ab71c209-4e1a-4b92-8d10-112233445566",
+      report_id: "rep-airpods-01",
+      claim_id: "8f2a19c4-3b1e-4d91-b7e0-112233445566",
+      creator_id: USER_AN.id,
+      reason: "Đã tới cổng thư viện đúng giờ nhưng chưa gặp được người giữ đồ, nhờ quản trị viên hỗ trợ kiểm tra lại lịch hẹn.",
+      decision_reason: null,
+      resolved: false,
+      resolved_at: null,
+      response_due_at: new Date(Date.now() + 36 * 3600_000).toISOString(),
+      created_at: hoursAgo(4),
+    },
+    {
+      id: "ab94f310-7c2b-4a81-9e22-778899001122",
+      report_id: "rep-docs-03",
+      claim_id: null,
+      creator_id: USER_AN.id,
+      reason: "Ảnh chụp giấy tờ vẫn còn lộ một phần mã QR góc dưới, đề nghị kiểm tra và ẩn tạm để bảo vệ thông tin cá nhân.",
+      decision_reason: null,
+      resolved: false,
+      resolved_at: null,
+      created_at: hoursAgo(9),
+    },
+  ],
+  account_sanctions: [
+    {
+      id: "snc-01-9f4e2a1b",
+      case_id: "ab71c209-4e1a-4b92-8d10-112233445566",
+      user_id: USER_LINH.id,
+      action: "warning",
+      reason: "Nhắc nhở không đăng số điện thoại công khai trong phần mô tả tin đăng.",
+      created_at: hoursAgo(28),
+      expires_at: new Date(Date.now() + 5 * 86400_000).toISOString(),
+      revoked_at: null,
+      effective: true,
+      appeal: "Mình đã chỉnh sửa lại nội dung mô tả và xóa số điện thoại khỏi bài đăng.",
+      appeal_status: "pending",
+      appeal_response: null,
+    },
+  ],
   audit_log: [
     {
+      id: 3,
+      actor_id: USER_MINH.id,
+      action: "resolve_abuse",
+      note: "Đã kiểm tra bài đăng ví da nâu, nội dung hợp lệ và không lộ thông tin nhạy cảm.",
+      target: "rep-wallet-02",
+      created_at: hoursAgo(3),
+    },
+    {
+      id: 2,
+      actor_id: USER_MINH.id,
+      action: "hide",
+      note: "Ẩn tạm bài đăng trùng lặp theo yêu cầu người đăng tin.",
+      target: "rep-bag-07",
+      created_at: hoursAgo(8),
+    },
+    {
       id: 1,
-      action: "seed_demo",
-      note: "Khởi tạo dữ liệu mô phỏng phục vụ kiểm thử giao diện LostLink",
+      actor_id: USER_MINH.id,
+      action: "review_case",
+      note: "Khởi tạo dữ liệu mô phỏng phục vụ kiểm thử giao diện quản trị LostLink.",
       target: "system",
-      created_at: hoursAgo(12),
+      created_at: hoursAgo(18),
     },
   ],
 };
@@ -607,6 +663,24 @@ class MockQuery implements PromiseLike<{ data: any; error: null; count: number |
       rows = rows.map((row) => ({
         ...row,
         membership: db.admins.find((admin) => admin.user_id === row.id) ?? null,
+      }));
+    }
+    if (this.table === "abuse_reports" && this.columns.includes("report:reports(")) {
+      rows = rows.map((row) => ({
+        ...row,
+        report: db.reports.find((r) => r.id === row.report_id) ?? null,
+      }));
+    }
+    if (this.table === "account_sanctions" && this.columns.includes("user:profiles")) {
+      rows = rows.map((row) => ({
+        ...row,
+        user: db.profiles.find((p) => p.id === row.user_id) ?? null,
+      }));
+    }
+    if (this.table === "audit_log" && this.columns.includes("actor:profiles")) {
+      rows = rows.map((row) => ({
+        ...row,
+        actor: db.profiles.find((p) => p.id === row.actor_id) ?? null,
       }));
     }
     for (const fn of this.filters) rows = rows.filter(fn);
@@ -1042,6 +1116,36 @@ export async function mockRpc<T = unknown>(
         created_at: new Date().toISOString(),
       });
       return null as T;
+    }
+
+    case "admin_case_activity": {
+      const days = Math.max(1, Number(args.p_days) || 7);
+      const out = [];
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 86400_000);
+        const day = d.toISOString().slice(0, 10);
+        out.push({
+          day,
+          received: (i * 2 + 1) % 4 + (i === 0 ? 2 : 0),
+          processed: (i + 2) % 3 + (i % 2),
+        });
+      }
+      return out as T;
+    }
+
+    case "admin_post_activity": {
+      const days = Math.max(1, Number(args.p_days) || 7);
+      const out = [];
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 86400_000);
+        const day = d.toISOString().slice(0, 10);
+        out.push({
+          day,
+          lost: ((i + 1) % 3) + 1,
+          found: ((i + 2) % 3) + 1,
+        });
+      }
+      return out as T;
     }
 
     case "admin_action": {
