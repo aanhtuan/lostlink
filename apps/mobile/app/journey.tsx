@@ -1,18 +1,23 @@
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
   Platform,
+  Linking,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
   useWindowDimensions,
 } from "react-native";
 import { api, rpc, type Report } from "../src/client";
+import { JourneyMap } from "../src/JourneyMap";
+import { googleDirectionsUrl, type RouteOption } from "../src/journeyGeo";
 import { Icon } from "../src/icons";
 import { breakpoints, radius, space, useTheme } from "../src/theme";
 import {
   Button,
   Card,
+  Chips,
   ErrorText,
   Field,
   Gate,
@@ -31,14 +36,15 @@ type Draft = {
   until_time: string;
   source: "llm" | "rules";
 };
-type Group = { area: string; reports: Report[] };
+type Match = "route" | "alternate" | "area";
+type Group = { area: string; reports: Report[]; match?: Match };
+type CorridorReport = Report & { match_type: Match };
+type TravelMode = "DRIVE" | "TWO_WHEEL" | "WALK";
+type Corridor = 150 | 300;
 type Stage = "story" | "review" | "results";
 
 function localDay() {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 10);
+  return new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 }
 
 function distinctStops(places: string[]) {
@@ -69,7 +75,8 @@ function JourneyForm() {
   const pairedFields = width >= breakpoints.mobile;
   const interpretation = useAction();
   const lookup = useAction();
-  const busy = interpretation.busy || lookup.busy;
+  const directions = useAction();
+  const busy = interpretation.busy || lookup.busy || directions.busy;
   const [story, setStory] = useState("");
   const [item, setItem] = useState("");
   const [places, setPlaces] = useState([""]);
@@ -83,6 +90,41 @@ function JourneyForm() {
   const stageTitle = useRef<ComponentRef<typeof View>>(null);
   const [notice, setNotice] = useState("");
   const [groups, setGroups] = useState<Group[] | null>(null);
+  const [mode, setMode] = useState<TravelMode>("DRIVE");
+  const [routes, setRoutes] = useState<RouteOption[]>([]);
+  const [chosen, setChosen] = useState(0);
+  const [mapReady, setMapReady] = useState(false);
+  const [includeAlternates, setIncludeAlternates] = useState(false);
+  const [searchedRadius, setSearchedRadius] = useState<Corridor>();
+  const selectedRoute = routes[chosen];
+  const alternatePaths = useMemo(
+    () =>
+      includeAlternates && routes.length > 1
+        ? routes.flatMap((route, index) =>
+            index === chosen ? [] : [route.path],
+          )
+        : undefined,
+    [chosen, includeAlternates, routes],
+  );
+  const canPreview = Platform.OS === "web" && distinctStops(places).length >= 2;
+
+  function clearRoutes() {
+    setRoutes([]);
+    setChosen(0);
+    setMapReady(false);
+    directions.setError("");
+  }
+
+  async function previewRoutes() {
+    clearRoutes();
+    const response = await api("/journey/route", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stops: distinctStops(places), mode }),
+    });
+    const result: { routes: RouteOption[] } = await response.json();
+    setRoutes(result.routes);
+  }
 
   useEffect(() => {
     if (previousStage.current === stage) return;
@@ -98,6 +140,7 @@ function JourneyForm() {
 
   async function interpret() {
     setGroups(null);
+    clearRoutes();
     setNotice("");
     lookup.setError("");
     const result = await api("/journey/interpret", {
@@ -131,7 +174,7 @@ function JourneyForm() {
     setStage("review");
   }
 
-  async function search(broadenArea = false) {
+  async function search(broadenArea = false, corridor?: Corridor) {
     const query = item.trim();
     const date = day.trim();
     const start = from.trim();
@@ -163,13 +206,11 @@ function JourneyForm() {
     let lower: string | null = null;
     let upper: string | null = null;
     if (date) {
-      const base = new Date(`${date}T00:00:00`);
+      const base = new Date(`${date}T00:00:00Z`);
       if (
         !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         !Number.isFinite(base.getTime()) ||
-        new Date(base.getTime() - base.getTimezoneOffset() * 60_000)
-          .toISOString()
-          .slice(0, 10) !== date
+        base.toISOString().slice(0, 10) !== date
       ) {
         setTimeOpen(true);
         throw new Error(
@@ -179,14 +220,49 @@ function JourneyForm() {
           ),
         );
       }
-      lower = new Date(`${date}T${start || "00:00"}:00`).toISOString();
-      if (end) upper = new Date(`${date}T${end}:00`).toISOString();
-      else {
-        base.setDate(base.getDate() + 1);
-        upper = base.toISOString();
-      }
+      lower = new Date(`${date}T${start || "00:00"}:00+07:00`).toISOString();
+      if (end) upper = new Date(`${date}T${end}:00+07:00`).toISOString();
+      else upper = new Date(base.getTime() + 17 * 3_600_000).toISOString();
     }
     const distinct = broadenArea ? [] : distinctStops(places);
+    if (corridor && selectedRoute) {
+      const results = await rpc<CorridorReport[]>(
+        alternatePaths ? "journey_route_matches" : "journey_route_reports",
+        {
+          p_item: query,
+          p_path: selectedRoute.path,
+          p_areas: distinct,
+          p_radius: corridor,
+          p_day: date || null,
+          p_preferred_from: start ? lower : null,
+          p_preferred_until: end ? upper : null,
+          ...(alternatePaths ? { p_alternates: alternatePaths } : {}),
+        },
+      );
+      const routeGroups: Group[] = [
+        {
+          area: tr(`Dọc tuyến · ${corridor} m`, `Along route · ${corridor} m`),
+          reports: results.filter((r) => r.match_type === "route"),
+          match: "route",
+        },
+      ];
+      if (alternatePaths) {
+        routeGroups.push({
+          area: tr("Gần tuyến có thể đã đi", "Near a possible route"),
+          reports: results.filter((r) => r.match_type === "alternate"),
+          match: "alternate",
+        });
+      }
+      routeGroups.push({
+        area: tr("Cùng khu vực", "Same area"),
+        reports: results.filter((r) => r.match_type === "area"),
+        match: "area",
+      });
+      setGroups(routeGroups);
+      setSearchedRadius(corridor);
+      setStage("results");
+      return;
+    }
     const results = await Promise.all(
       (distinct.length ? distinct : [""]).map(async (area) => ({
         area,
@@ -199,6 +275,7 @@ function JourneyForm() {
       })),
     );
     setGroups(results);
+    setSearchedRadius(undefined);
     setStage("results");
   }
 
@@ -217,6 +294,10 @@ function JourneyForm() {
   const timeSummary = [day, [from, until].filter(Boolean).join("–")]
     .filter(Boolean)
     .join(" · ");
+  const alternateLabel = tr(
+    "Không nhớ rõ đường đã đi",
+    "I don’t remember the exact route",
+  );
 
   return (
     <Page title="" wide>
@@ -374,11 +455,12 @@ function JourneyForm() {
                           ? tr("Ví dụ: Duy Tân", "E.g. Duy Tan")
                           : undefined
                       }
-                      onChangeText={(value) =>
+                      onChangeText={(value) => {
+                        clearRoutes();
                         setPlaces((current) =>
                           current.map((p, i) => (i === index ? value : p)),
-                        )
-                      }
+                        );
+                      }}
                     />
                   </View>
                 ))}
@@ -391,7 +473,10 @@ function JourneyForm() {
                     title={tr("Thêm điểm đã ghé", "Add a stop")}
                     disabled={busy}
                     minHeight={48}
-                    onPress={() => setPlaces((current) => [...current, ""])}
+                    onPress={() => {
+                      clearRoutes();
+                      setPlaces((current) => [...current, ""]);
+                    }}
                   />
                 </View>
               )}
@@ -486,15 +571,202 @@ function JourneyForm() {
                   </View>
                 )}
               </View>
+              <View style={s.separator} />
+              <View style={layout.fields}>
+                <Text accessibilityRole="header" aria-level={3} style={s.label}>
+                  {tr("Tìm dọc tuyến đã đi", "Search along your route")}
+                </Text>
+                <Text style={s.muted}>
+                  {Platform.OS === "web"
+                    ? tr(
+                        "Nhập điểm đi và điểm đến theo thứ tự. Dùng địa danh công cộng hoặc tọa độ; chỉ những điểm này được gửi đến dịch vụ bản đồ.",
+                        "Enter your start and end in order. Use public landmarks or coordinates; only these stops are sent to the map service.",
+                      )
+                    : tr(
+                        "Mở LostLink trên web để vẽ tuyến. Bạn vẫn có thể tìm theo khu vực tại đây.",
+                        "Open LostLink on the web to draw your route. You can still search by area here.",
+                      )}
+                </Text>
+                {canPreview && (
+                  <>
+                    <Chips
+                      value={mode}
+                      options={{
+                        DRIVE: tr("Ô tô", "Driving"),
+                        TWO_WHEEL: tr("Xe máy", "Motorbike"),
+                        WALK: tr("Đi bộ", "Walking"),
+                      }}
+                      onChange={(value) => {
+                        if (busy || value === mode) return;
+                        clearRoutes();
+                        setMode(
+                          value === "WALK" || value === "TWO_WHEEL"
+                            ? value
+                            : "DRIVE",
+                        );
+                      }}
+                    />
+                    {!selectedRoute && (
+                      <View style={s.row}>
+                        <Button
+                          secondary
+                          minHeight={48}
+                          loading={directions.busy}
+                          disabled={lookup.busy}
+                          title={tr("Vẽ tuyến đường", "Draw route")}
+                          onPress={() => directions.run(previewRoutes)}
+                        />
+                      </View>
+                    )}
+                    <ErrorText error={directions.error} />
+                    {selectedRoute && (
+                      <>
+                        <Chips
+                          value={String(chosen)}
+                          options={Object.fromEntries(
+                            routes.map((route, index) => {
+                              const distance = (
+                                route.distance_m / 1000
+                              ).toFixed(1);
+                              return [
+                                String(index),
+                                tr(
+                                  `Tuyến ${index + 1} · ${distance} km`,
+                                  `Route ${index + 1} · ${distance} km`,
+                                ),
+                              ];
+                            }),
+                          )}
+                          onChange={(value) => {
+                            if (busy || Number(value) === chosen) return;
+                            setMapReady(false);
+                            setChosen(Number(value));
+                          }}
+                        />
+                        {routes.length > 1 ? (
+                          <View
+                            style={[
+                              layout.routeToggle,
+                              {
+                                borderColor: c.line,
+                                backgroundColor: c.surface,
+                              },
+                            ]}
+                          >
+                            <View style={layout.fill}>
+                              <Text style={s.label}>{alternateLabel}</Text>
+                              <Text style={s.muted}>
+                                {tr(
+                                  "Dò thêm các tuyến khác giữa hai mốc.",
+                                  "Also look along other routes between these stops.",
+                                )}
+                              </Text>
+                            </View>
+                            <Switch
+                              accessibilityLabel={alternateLabel}
+                              disabled={busy}
+                              value={includeAlternates}
+                              onValueChange={(value) => {
+                                setMapReady(false);
+                                setIncludeAlternates(value);
+                              }}
+                            />
+                          </View>
+                        ) : (
+                          <Text style={s.muted}>
+                            {tr(
+                              "Bản đồ chỉ đề xuất một tuyến cho các mốc và phương tiện này.",
+                              "The map found one route for these stops and travel mode.",
+                            )}
+                          </Text>
+                        )}
+                        <JourneyMap
+                          key={chosen}
+                          label={tr(
+                            "Tuyến đường dùng để tìm",
+                            "Route used for search",
+                          )}
+                          path={selectedRoute.path}
+                          alternatePaths={alternatePaths}
+                          stops={selectedRoute.stops}
+                          onReady={setMapReady}
+                        />
+                        <Text style={s.muted}>
+                          {alternatePaths
+                            ? tr(
+                                "Nét liền là tuyến đang chọn. Nét đứt là các tuyến có thể đã đi. LostLink dò trong 150 m quanh từng tuyến.",
+                                "The solid line is your selected route. Dashed lines are possible routes. LostLink checks within 150 m of each route.",
+                              )
+                            : tr(
+                                "Kiểm tra các điểm đánh số trên bản đồ. Bạn có thể sửa hoặc thêm mốc nếu tuyến chưa đúng. LostLink dò trong 150 m quanh đường xanh.",
+                                "Check the numbered stops on the map. Edit or add a stop if the route differs. LostLink checks within 150 m of the blue line.",
+                              )}
+                        </Text>
+                        <Text style={s.muted}>
+                          {tr(
+                            "LostLink dò trên tuyến đang hiển thị. Nếu mở Google Maps, ứng dụng đó có thể đề xuất tuyến khác.",
+                            "LostLink searches the route shown here. Google Maps may suggest a different route.",
+                          )}
+                        </Text>
+                        <View style={s.row}>
+                          <Button
+                            title={
+                              alternatePaths
+                                ? tr(
+                                    `Tìm trên ${routes.length} tuyến`,
+                                    `Search ${routes.length} routes`,
+                                  )
+                                : tr(
+                                    "Dùng tuyến này và tìm",
+                                    "Use this route and search",
+                                  )
+                            }
+                            icon="search"
+                            minHeight={48}
+                            disabled={!mapReady}
+                            loading={lookup.busy}
+                            onPress={() => lookup.run(() => search(false, 150))}
+                          />
+                          <Button
+                            secondary
+                            minHeight={48}
+                            disabled={busy}
+                            title={tr(
+                              "Mở trong Google Maps",
+                              "Open in Google Maps",
+                            )}
+                            onPress={() =>
+                              directions.run(() =>
+                                Linking.openURL(
+                                  googleDirectionsUrl(
+                                    selectedRoute.stops,
+                                    mode,
+                                  ),
+                                ),
+                              )
+                            }
+                          />
+                        </View>
+                      </>
+                    )}
+                  </>
+                )}
+              </View>
               <ErrorText error={lookup.error} />
               <View style={s.separator} />
               <View style={s.row}>
                 <Button
-                  title={tr("Tìm đồ nhặt được", "Find matching reports")}
+                  title={
+                    selectedRoute
+                      ? tr("Tìm theo khu vực", "Search by area")
+                      : tr("Tìm đồ nhặt được", "Find matching reports")
+                  }
+                  secondary={Boolean(selectedRoute)}
                   icon="search"
-                  loading={lookup.busy}
+                  disabled={directions.busy}
+                  loading={lookup.busy && !selectedRoute}
                   minHeight={48}
-                  onPress={() => lookup.run(search)}
+                  onPress={() => lookup.run(() => search())}
                 />
                 <Button
                   secondary
@@ -509,7 +781,7 @@ function JourneyForm() {
 
           {stage === "results" && (
             <>
-              {groups?.map(({ area, reports }) => (
+              {groups?.map(({ area, reports, match }) => (
                 <View
                   key={area}
                   style={[
@@ -531,6 +803,31 @@ function JourneyForm() {
                       {tr(`${reports.length} tin`, `${reports.length} reports`)}
                     </Text>
                   </View>
+                  {match === "area" && (
+                    <Text style={s.muted}>
+                      {tr(
+                        "Các tin này chưa có ghim để đo khoảng cách đến tuyến.",
+                        "These reports have no pin to measure distance from the route.",
+                      )}
+                    </Text>
+                  )}
+                  {match === "alternate" && (
+                    <Text style={s.muted}>
+                      {tr(
+                        "Tin ở gần tuyến nét đứt và nằm ngoài phạm vi của tuyến đang chọn.",
+                        "These reports are near a dashed route and outside the selected route’s search distance.",
+                      )}
+                    </Text>
+                  )}
+                  {(match === "route" || match === "alternate") &&
+                    !reports.length && (
+                      <Text style={s.muted}>
+                        {tr(
+                          "Chưa có tin phù hợp trong phạm vi này.",
+                          "No matching reports within this distance.",
+                        )}
+                      </Text>
+                    )}
                   {reports.length > 0 && (
                     <ReportList
                       reports={reports}
@@ -541,7 +838,33 @@ function JourneyForm() {
               ))}
               <ErrorText error={lookup.error} />
               <View style={s.row}>
-                {matchCount === 0 &&
+                {searchedRadius === 150 && (
+                  <Button
+                    secondary
+                    minHeight={48}
+                    loading={lookup.busy}
+                    title={tr("Mở rộng lên 300 m", "Expand to 300 m")}
+                    onPress={() => lookup.run(() => search(false, 300))}
+                  />
+                )}
+                {searchedRadius && !includeAlternates && routes.length > 1 && (
+                  <Button
+                    secondary
+                    minHeight={48}
+                    disabled={lookup.busy}
+                    title={tr(
+                      "Xem các tuyến có thể đã đi",
+                      "Review possible routes",
+                    )}
+                    onPress={() => {
+                      setMapReady(false);
+                      setIncludeAlternates(true);
+                      setStage("review");
+                    }}
+                  />
+                )}
+                {!searchedRadius &&
+                  matchCount === 0 &&
                   groups?.some(({ area }) => Boolean(area)) && (
                     <Button
                       title={tr(
@@ -644,6 +967,16 @@ const layout = StyleSheet.create({
   pairedFields: { flexDirection: "row" },
   fill: { flex: 1, minWidth: 0 },
   resultGroup: { paddingTop: space.md, borderTopWidth: 1 },
+  routeToggle: {
+    minHeight: 56,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderWidth: 1,
+    borderRadius: radius.control,
+  },
   timeToggle: {
     minHeight: 48,
     flexDirection: "row",

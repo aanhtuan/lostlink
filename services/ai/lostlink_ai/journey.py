@@ -14,9 +14,12 @@ from .config import settings
 router = APIRouter()
 STOP = r"\s+(?:rồi|sau đó|tiếp theo|đến (?:trưa|chiều|tối)|mới biết|mới phát hiện)\b|[,.!?;\n]|$"
 PLACE = re.compile(
-    r"(?:\bghé(?: qua)?|\btới|\bsang|\bđến(?!\s+(?:trưa|chiều|tối)\b))\s+(.+?)(?=" + STOP + ")", re.I
+    r"(?:\bghé(?: qua)?|\btới|\bsang|\b(?:đi|chạy|rẽ) qua|"
+    r"\bđến(?!\s+(?:khoảng|tầm|lúc|\d|sáng|trưa|chiều|tối)\b))\s+(.+?)(?=" + STOP + ")",
+    re.I,
 )
-ITEM = re.compile(r"\bmất\s+(?:(?:cái|chiếc)\s+)?(.+?)(?=" + STOP + ")", re.I)
+ITEM = re.compile(r"\bmất\s+(?:(?:cái|chiếc|cục)\s+)?(.+?)(?=" + STOP + ")", re.I)
+ABSOLUTE_DATE = re.compile(r"(?<!\d)(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})/(\d{1,2})/(\d{4}))(?!\d)")
 
 
 class JourneyInput(BaseModel):
@@ -27,13 +30,21 @@ class JourneyInput(BaseModel):
 def extract(story: str, today: date) -> dict:
     places = []
     for match in PLACE.finditer(story):
-        area = re.split(r"\s+(?:ở|trên đường)\s+", match[1], flags=re.I)[-1].strip()
+        area = re.split(r"\s+(?:ăn (?:sáng|trưa|tối)|mua đồ|đón bạn)\s*$", match[1], flags=re.I)[0]
+        area = re.split(r"\s+(?:ở|trên đường)\s+", area, flags=re.I)[-1].strip()
         if 2 <= len(area) <= 100 and area.casefold() not in {p.casefold() for p in places}:
             places.append(area)
     item = ITEM.search(story)
     lower = story.lower()
     dates = {delta for phrase, delta in (("hôm nay", 0), ("hôm qua", 1), ("hôm kia", 2)) if phrase in lower}
-    day = (today - timedelta(days=next(iter(dates)))).isoformat() if len(dates) == 1 else ""
+    days = {today - timedelta(days=delta) for delta in dates}
+    for match in ABSOLUTE_DATE.finditer(story):
+        try:
+            parts = match.group(1, 2, 3) if match[1] else match.group(6, 5, 4)
+            days.add(date(*map(int, parts)))
+        except ValueError:
+            pass
+    day = next(iter(days)).isoformat() if len(days) == 1 else ""
     start = re.search(r"^\s*(?:(?:hôm nay|hôm qua|hôm kia)\s+)?(sáng|trưa|chiều|tối)\b", lower)
     end = re.search(r"\bđến (sáng|trưa|chiều|tối)\b", lower)
     periods = {
@@ -45,8 +56,10 @@ def extract(story: str, today: date) -> dict:
     first, last = (periods[start[1]][0], periods[end[1]][1]) if start and end else ("", "")
     if last and first >= last:
         first = last = ""
+    keyword = item[1].strip() if item else ""
+    keyword = re.sub(r"\s+màu\s+(?:đen|trắng|đỏ|vàng|xanh(?: lá| dương)?|nâu|hồng|xám|tím|cam)$", "", keyword, flags=re.I)
     return {
-        "item": item[1].strip()[:100] if item else "",
+        "item": keyword[:100],
         "places": places[:3],
         "day": day,
         "from_time": first,

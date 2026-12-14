@@ -14,6 +14,7 @@ from .backend import rest
 from .config import settings
 from .embedding import embedder, vector_literal
 from .journey import router as journey_router
+from .journey_route import router as journey_route_router
 from .media import read_upload, router, storage
 
 
@@ -51,6 +52,7 @@ app.add_middleware(
 )
 app.include_router(router)
 app.include_router(journey_router)
+app.include_router(journey_route_router)
 
 
 @app.get("/health")
