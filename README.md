@@ -96,6 +96,22 @@ Thiết lập local ở trên tự điền các biến cần thiết. Nếu tr�
 
 Xem [hướng dẫn chạy chi tiết](docs/runbook.md) để biết cách áp dụng migration cho stack đang có dữ liệu và đặt URL callback xác thực. Thiết lập máy chủ riêng và HTTPS nằm trong [hướng dẫn triển khai](docs/deployment.md).
 
+#### LLM cho Tìm theo hành trình (tùy chọn)
+
+LLM gợi ý tên món đồ và tối đa ba điểm đã ghé từ lời kể. SigLIP2 vẫn xử lý tìm theo ảnh/văn bản và gợi ý tin liên quan mà không cần cấu hình LLM.
+
+Sau bước tạo cấu hình local, thêm các dòng sau vào **`services/ai/.env`** và thay URL, tên model bằng thông tin của nhà cung cấp:
+
+```dotenv
+JOURNEY_LLM_URL=https://llm.example.com/v1/chat/completions
+JOURNEY_LLM_MODEL=your-model-id
+JOURNEY_LLM_API_KEY=
+```
+
+Endpoint phải tương thích OpenAI Chat Completions và hỗ trợ phản hồi JSON (`response_format: json_object`). Điền `JOURNEY_LLM_API_KEY` nếu endpoint yêu cầu khóa; giữ khóa ở backend. Nếu FastAPI chạy trong Docker, dùng URL truy cập được từ container.
+
+Khởi động lại FastAPI, vào **Khám phá → Tìm theo hành trình → Tách lời kể** để thử. Phản hồi của `POST /journey/interpret` có `source: "llm"` khi hệ thống dùng được gợi ý từ model. Khi thiếu URL hoặc model, hoặc nhà cung cấp lỗi, hệ thống vẫn tách lời kể bằng quy tắc (`source: "rules"`). Xem [hướng dẫn hành trình và dữ liệu gửi đến nhà cung cấp](docs/journey-search.md).
+
 ### 3. Chạy backend
 
 Mở terminal riêng từ thư mục gốc:
