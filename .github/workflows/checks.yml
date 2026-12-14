@@ -73,6 +73,7 @@ jobs:
       - name: Run all browser journeys on the disposable runner stack
         env:
           RUN_LOSTLINK_CONNECTION_E2E: "1"
+          RUN_LOSTLINK_ROUTE_E2E: "1"
           LOSTLINK_CONNECTION_STATUS: ${{ runner.temp }}/lostlink-supabase-status.json
         run: |
           umask 077
