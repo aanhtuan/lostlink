@@ -87,3 +87,14 @@ def test_interpret_calls_configured_model_but_drops_ungrounded_output(monkeypatc
             assert result["item"] == "tai nghe"
         finally:
             app.dependency_overrides.pop(identity, None)
+
+
+def test_explicit_date_and_driving_through_are_kept_without_a_fake_time_stop():
+    draft = extract(
+        "Tối 11/12/2026 mình ghé Duy Tân. Sau đó mình chạy qua Nguyễn Hữu Thọ ăn tối."
+        " Đến khoảng 9 giờ về nhà mình mới phát hiện mất cục sạc dự phòng màu đen.",
+        date(2026, 12, 14),
+    )
+    assert draft["places"] == ["Duy Tân", "Nguyễn Hữu Thọ"]
+    assert draft["day"] == "2026-12-11"
+    assert draft["item"] == "sạc dự phòng"
