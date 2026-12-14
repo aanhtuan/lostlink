@@ -1,7 +1,8 @@
+import asyncio
 import hmac
 import threading
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import httpx
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
@@ -16,6 +17,7 @@ from .embedding import embedder, vector_literal
 from .journey import router as journey_router
 from .journey_route import router as journey_route_router
 from .media import read_upload, router, storage
+from .report_photo_cleanup import run_report_photo_cleanup
 
 
 @asynccontextmanager
@@ -36,10 +38,19 @@ async def lifespan(app):
 
         thread = threading.Thread(target=process_queue, name="lostlink-worker", daemon=True)
         thread.start()
-    yield
-    stop_event.set()
-    if thread:
-        thread.join(timeout=5)
+    cleanup = None
+    if settings().supabase_service_role_key:
+        cleanup = asyncio.create_task(run_report_photo_cleanup())
+    try:
+        yield
+    finally:
+        if cleanup:
+            cleanup.cancel()
+            with suppress(asyncio.CancelledError):
+                await cleanup
+        stop_event.set()
+        if thread:
+            thread.join(timeout=5)
 
 
 app = FastAPI(title="LostLink API", version="0.1.0", lifespan=lifespan)

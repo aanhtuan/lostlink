@@ -9,6 +9,7 @@ export type MapProps = {
   alternatePaths?: MapPoint[][];
   stops?: MapPoint[];
   pin?: MapPoint | null;
+  searchRadius?: number;
   onPick?: (point: MapPoint) => void;
   onReady?: (ready: boolean) => void;
   label: string;

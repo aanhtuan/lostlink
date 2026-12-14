@@ -825,6 +825,79 @@ export async function mockRpc<T = unknown>(
       return null as T;
     }
 
+    case "my_report_activity": {
+      const reports = db.reports.filter((r) => r.owner_id === userId && args.p_report_ids.includes(r.id));
+      return await Promise.all(reports.map(async (r) => {
+        const incoming = (c: AnyRow) => c.report_id === r.id;
+        const related = db.claims.filter((c) =>
+          (incoming(c) || (c.lost_report_id === r.id && c.claimant_id === userId)) &&
+          ["disputed", "approved", "pending"].includes(c.status),
+        );
+        const pending = related.filter((c) => incoming(c) && c.status === "pending");
+        const next = related.find((c) => c.status === "disputed")
+          ?? related.find((c) => c.status === "approved") ?? pending[0] ?? related[0];
+        return {
+          report_id: r.id,
+          pending_count: pending.length,
+          next_claim_id: next?.id ?? null,
+          next_claim_status: next?.status ?? null,
+          awaiting_peer: Boolean(next && !incoming(next)),
+          suggestion_count: r.status === "open" && !r.hidden && r.ai_status === "ready"
+            ? (await mockRpc<AnyRow[]>("get_suggestions", { p_report_id: r.id })).length : 0,
+        };
+      })) as T;
+    }
+
+    case "mark_report_self_recovered": {
+      const rep = db.reports.find((r) => r.id === args.p_report_id);
+      if (!currentSession || !rep || rep.owner_id !== currentSession.user.id) {
+        throw new Error("Bạn chỉ có thể cập nhật tin do mình đăng");
+      }
+      if (rep.self_recovered_at) return null as T;
+      if (rep.kind !== "LOST" || rep.status !== "open" || rep.hidden) {
+        throw new Error("Chỉ có thể ghi nhận tự tìm thấy với tin mất đang mở");
+      }
+      const claims = db.claims.filter((c) => c.report_id === rep.id || c.lost_report_id === rep.id);
+      if (claims.some((c) => ["approved", "disputed"].includes(c.status))) {
+        throw new Error("Hãy hủy hoặc giải quyết yêu cầu đang hoạt động trước");
+      }
+      for (const claim of claims) {
+        if (claim.status === "pending") claim.status = "rejected";
+      }
+      rep.status = "archived";
+      rep.ai_status = "disabled";
+      rep.self_recovered_at = new Date().toISOString();
+      notifyRealtime("reports");
+      notifyRealtime("claims");
+      return null as T;
+    }
+
+    case "delete_own_report": {
+      const id = args.p_report_id;
+      const rep = db.reports.find((r) => r.id === id);
+      if (!currentSession || !rep || rep.owner_id !== currentSession.user.id) {
+        throw new Error("Bạn chỉ có thể xóa tin do mình đăng");
+      }
+      if (rep.hidden || !["open", "archived"].includes(rep.status)) {
+        throw new Error("Không thể xóa tin đã hoàn tất giao trả hoặc bị quản trị viên ẩn");
+      }
+      if (
+        db.claims.some((c) => c.report_id === id || c.lost_report_id === id) ||
+        db.abuse_reports.some((c) => c.report_id === id)
+      ) {
+        throw new Error("Không thể xóa vĩnh viễn vì tin có yêu cầu nhận, trả đồ hoặc hồ sơ kiểm duyệt");
+      }
+      for (const item of db.media) {
+        if (item.report_id === id) mediaBlobs.delete(item.id);
+      }
+      db.reports = db.reports.filter((r) => r.id !== id);
+      db.media = db.media.filter((m) => m.report_id !== id);
+      db.notifications = db.notifications.filter((n) => n.report_id !== id);
+      notifyRealtime("reports");
+      notifyRealtime("notifications");
+      return null as T;
+    }
+
     case "submit_claim": {
       const id = `${Math.random().toString(16).slice(2, 10)}-4a1b-9c2d-e3f4567890ab`;
       db.claims.unshift({
@@ -1112,6 +1185,9 @@ export async function mockApi(
 
   if (path.startsWith("/media/") && method === "GET") {
     const id = path.slice("/media/".length);
+    if (!db.media.some((m) => m.id === id)) {
+      throw new Error("Không tìm thấy ảnh");
+    }
     const blob =
       mediaBlobs.get(id) ??
       new Blob(

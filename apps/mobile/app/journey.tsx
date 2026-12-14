@@ -11,7 +11,14 @@ import {
 } from "react-native";
 import { api, rpc, type Report } from "../src/client";
 import { JourneyMap } from "../src/JourneyMap";
+import { LandmarkPanel } from "../src/LandmarkPanel";
 import { googleDirectionsUrl, type RouteOption } from "../src/journeyGeo";
+import {
+  resolveLandmark,
+  searchDistanceLabel,
+  type Landmark,
+  type LandmarkRadius,
+} from "../src/journeyPlaces";
 import { Icon } from "../src/icons";
 import { breakpoints, radius, space, useTheme } from "../src/theme";
 import {
@@ -36,11 +43,14 @@ type Draft = {
   until_time: string;
   source: "llm" | "rules";
 };
-type Match = "route" | "alternate" | "area";
+type Match = "route" | "alternate" | "nearby" | "area";
 type Group = { area: string; reports: Report[]; match?: Match };
-type CorridorReport = Report & { match_type: Match };
+type SpatialReport = Report & { match_type: Match };
 type TravelMode = "DRIVE" | "TWO_WHEEL" | "WALK";
-type Corridor = 150 | 300;
+type Corridor = 150 | 300 | 1000;
+type SearchScope =
+  | { type: "route"; radius: Corridor }
+  | { type: "landmark"; radius: LandmarkRadius; landmark: Landmark };
 type Stage = "story" | "review" | "results";
 
 function localDay() {
@@ -76,7 +86,9 @@ function JourneyForm() {
   const interpretation = useAction();
   const lookup = useAction();
   const directions = useAction();
-  const busy = interpretation.busy || lookup.busy || directions.busy;
+  const locate = useAction();
+  const busy =
+    interpretation.busy || lookup.busy || directions.busy || locate.busy;
   const [story, setStory] = useState("");
   const [item, setItem] = useState("");
   const [places, setPlaces] = useState([""]);
@@ -96,6 +108,29 @@ function JourneyForm() {
   const [mapReady, setMapReady] = useState(false);
   const [includeAlternates, setIncludeAlternates] = useState(false);
   const [searchedRadius, setSearchedRadius] = useState<Corridor>();
+  const [chosenStop, setChosenStop] = useState("");
+  const [resolved, setResolved] = useState<{
+    name: string;
+    landmark: Landmark;
+  }>();
+  const [landmarkRadius, setLandmarkRadius] = useState<LandmarkRadius>(300);
+  const [landmarkLookup, setLandmarkLookup] = useState(false);
+  const [scannedLandmark, setScannedLandmark] = useState<{
+    label: string;
+    radius: LandmarkRadius;
+  }>();
+  const nextRouteRadius =
+    searchedRadius === 150 ? 300 : searchedRadius === 300 ? 1000 : undefined;
+  const nextLandmarkRadius =
+    scannedLandmark?.radius === 300
+      ? 500
+      : scannedLandmark?.radius === 500
+        ? 1000
+        : undefined;
+  const stops = distinctStops(places);
+  const activeStop = stops.includes(chosenStop) ? chosenStop : stops[0];
+  const landmark =
+    resolved?.name === activeStop ? resolved?.landmark : undefined;
   const selectedRoute = routes[chosen];
   const alternatePaths = useMemo(
     () =>
@@ -106,13 +141,30 @@ function JourneyForm() {
         : undefined,
     [chosen, includeAlternates, routes],
   );
-  const canPreview = Platform.OS === "web" && distinctStops(places).length >= 2;
+  const canPreview = Platform.OS === "web" && stops.length >= 2;
 
   function clearRoutes() {
     setRoutes([]);
     setChosen(0);
     setMapReady(false);
     directions.setError("");
+  }
+
+  function clearLandmark() {
+    setResolved(undefined);
+    setLandmarkRadius(300);
+    setLandmarkLookup(false);
+    lookup.setError("");
+    locate.setError("");
+  }
+
+  async function locateStop() {
+    if (!activeStop) return;
+    clearLandmark();
+    setResolved({
+      name: activeStop,
+      landmark: await resolveLandmark(activeStop),
+    });
   }
 
   async function previewRoutes() {
@@ -141,6 +193,8 @@ function JourneyForm() {
   async function interpret() {
     setGroups(null);
     clearRoutes();
+    setChosenStop("");
+    clearLandmark();
     setNotice("");
     lookup.setError("");
     const result = await api("/journey/interpret", {
@@ -174,7 +228,8 @@ function JourneyForm() {
     setStage("review");
   }
 
-  async function search(broadenArea = false, corridor?: Corridor) {
+  async function search(broadenArea = false, scope?: SearchScope) {
+    setLandmarkLookup(scope?.type === "landmark");
     const query = item.trim();
     const date = day.trim();
     const start = from.trim();
@@ -225,8 +280,46 @@ function JourneyForm() {
       else upper = new Date(base.getTime() + 17 * 3_600_000).toISOString();
     }
     const distinct = broadenArea ? [] : distinctStops(places);
-    if (corridor && selectedRoute) {
-      const results = await rpc<CorridorReport[]>(
+    if (scope?.type === "landmark") {
+      const { landmark, radius } = scope;
+      const results = await rpc<SpatialReport[]>("journey_landmark_reports", {
+        p_item: query,
+        p_lat: landmark.point.lat,
+        p_lng: landmark.point.lng,
+        p_radius: radius,
+        p_area_hint: landmark.area_hint,
+        p_from: lower,
+        p_until: upper,
+      });
+      const nearby: Group = {
+        area: tr(
+          `Trong bán kính ${searchDistanceLabel(radius)}`,
+          `Within ${searchDistanceLabel(radius)}`,
+        ),
+        reports: results.filter((r) => r.match_type === "nearby"),
+        match: "nearby",
+      };
+      const unpinned = results.filter((r) => r.match_type === "area");
+      setGroups(
+        unpinned.length
+          ? [
+              nearby,
+              {
+                area: tr("Có thể gần đây", "Possibly nearby"),
+                reports: unpinned,
+                match: "area",
+              },
+            ]
+          : [nearby],
+      );
+      setSearchedRadius(undefined);
+      setScannedLandmark({ label: landmark.label, radius });
+      setStage("results");
+      return;
+    }
+    if (scope?.type === "route" && selectedRoute) {
+      const corridor = scope.radius;
+      const results = await rpc<SpatialReport[]>(
         alternatePaths ? "journey_route_matches" : "journey_route_reports",
         {
           p_item: query,
@@ -241,7 +334,10 @@ function JourneyForm() {
       );
       const routeGroups: Group[] = [
         {
-          area: tr(`Dọc tuyến · ${corridor} m`, `Along route · ${corridor} m`),
+          area: tr(
+            `Dọc tuyến · ${searchDistanceLabel(corridor)}`,
+            `Along route · ${searchDistanceLabel(corridor)}`,
+          ),
           reports: results.filter((r) => r.match_type === "route"),
           match: "route",
         },
@@ -260,6 +356,7 @@ function JourneyForm() {
       });
       setGroups(routeGroups);
       setSearchedRadius(corridor);
+      setScannedLandmark(undefined);
       setStage("results");
       return;
     }
@@ -276,6 +373,7 @@ function JourneyForm() {
     );
     setGroups(results);
     setSearchedRadius(undefined);
+    setScannedLandmark(undefined);
     setStage("results");
   }
 
@@ -452,11 +550,12 @@ function JourneyForm() {
                       style={layout.field}
                       placeholder={
                         index === 0
-                          ? tr("Ví dụ: Duy Tân", "E.g. Duy Tan")
+                          ? tr("Ví dụ: gần Cầu Rồng", "E.g. Dragon Bridge")
                           : undefined
                       }
                       onChangeText={(value) => {
                         clearRoutes();
+                        clearLandmark();
                         setPlaces((current) =>
                           current.map((p, i) => (i === index ? value : p)),
                         );
@@ -572,6 +671,36 @@ function JourneyForm() {
                 )}
               </View>
               <View style={s.separator} />
+              {activeStop && (
+                <>
+                  <LandmarkPanel
+                    stops={stops}
+                    activeStop={activeStop}
+                    landmark={landmark}
+                    radius={landmarkRadius}
+                    busy={busy}
+                    locating={locate.busy}
+                    searching={lookup.busy && landmarkLookup}
+                    locateError={locate.error}
+                    searchError={landmarkLookup ? lookup.error : ""}
+                    onChoose={(stop) => {
+                      clearLandmark();
+                      setChosenStop(stop);
+                    }}
+                    onLocate={() => locate.run(locateStop)}
+                    onSearch={(selected) =>
+                      lookup.run(() =>
+                        search(false, {
+                          type: "landmark",
+                          landmark: selected,
+                          radius: landmarkRadius,
+                        }),
+                      )
+                    }
+                  />
+                  <View style={s.separator} />
+                </>
+              )}
               <View style={layout.fields}>
                 <Text accessibilityRole="header" aria-level={3} style={s.label}>
                   {tr("Tìm dọc tuyến đã đi", "Search along your route")}
@@ -583,8 +712,8 @@ function JourneyForm() {
                         "Enter your start and end in order. Use public landmarks or coordinates; only these stops are sent to the map service.",
                       )
                     : tr(
-                        "Mở LostLink trên web để vẽ tuyến. Bạn vẫn có thể tìm theo khu vực tại đây.",
-                        "Open LostLink on the web to draw your route. You can still search by area here.",
+                        "Mở LostLink trên web để vẽ tuyến. Ở đây bạn có thể quét quanh mốc hoặc tìm theo khu vực.",
+                        "Open LostLink on the web to draw your route. Here you can search around a landmark or by area.",
                       )}
                 </Text>
                 {canPreview && (
@@ -612,7 +741,7 @@ function JourneyForm() {
                           secondary
                           minHeight={48}
                           loading={directions.busy}
-                          disabled={lookup.busy}
+                          disabled={lookup.busy || locate.busy}
                           title={tr("Vẽ tuyến đường", "Draw route")}
                           onPress={() => directions.run(previewRoutes)}
                         />
@@ -723,9 +852,13 @@ function JourneyForm() {
                             }
                             icon="search"
                             minHeight={48}
-                            disabled={!mapReady}
-                            loading={lookup.busy}
-                            onPress={() => lookup.run(() => search(false, 150))}
+                            disabled={!mapReady || locate.busy || lookup.busy}
+                            loading={lookup.busy && !landmarkLookup}
+                            onPress={() =>
+                              lookup.run(() =>
+                                search(false, { type: "route", radius: 150 }),
+                              )
+                            }
                           />
                           <Button
                             secondary
@@ -752,19 +885,21 @@ function JourneyForm() {
                   </>
                 )}
               </View>
-              <ErrorText error={lookup.error} />
+              <ErrorText
+                error={landmarkLookup && activeStop ? "" : lookup.error}
+              />
               <View style={s.separator} />
               <View style={s.row}>
                 <Button
                   title={
-                    selectedRoute
+                    selectedRoute || landmark
                       ? tr("Tìm theo khu vực", "Search by area")
                       : tr("Tìm đồ nhặt được", "Find matching reports")
                   }
-                  secondary={Boolean(selectedRoute)}
+                  secondary={Boolean(selectedRoute || landmark)}
                   icon="search"
-                  disabled={directions.busy}
-                  loading={lookup.busy && !selectedRoute}
+                  disabled={directions.busy || locate.busy || lookup.busy}
+                  loading={lookup.busy && !selectedRoute && !landmarkLookup}
                   minHeight={48}
                   onPress={() => lookup.run(() => search())}
                 />
@@ -781,6 +916,14 @@ function JourneyForm() {
 
           {stage === "results" && (
             <>
+              {scannedLandmark && (
+                <Text accessibilityLiveRegion="polite" style={s.label}>
+                  {tr(
+                    `Quanh ${scannedLandmark.label}`,
+                    `Near ${scannedLandmark.label}`,
+                  )}
+                </Text>
+              )}
               {groups?.map(({ area, reports, match }) => (
                 <View
                   key={area}
@@ -805,10 +948,15 @@ function JourneyForm() {
                   </View>
                   {match === "area" && (
                     <Text style={s.muted}>
-                      {tr(
-                        "Các tin này chưa có ghim để đo khoảng cách đến tuyến.",
-                        "These reports have no pin to measure distance from the route.",
-                      )}
+                      {scannedLandmark
+                        ? tr(
+                            "Các tin này khớp tên khu vực nhưng chưa có ghim để đo khoảng cách.",
+                            "These reports match the area name but have no pin to measure distance.",
+                          )
+                        : tr(
+                            "Các tin này chưa có ghim để đo khoảng cách đến tuyến.",
+                            "These reports have no pin to measure distance from the route.",
+                          )}
                     </Text>
                   )}
                   {match === "alternate" && (
@@ -819,7 +967,9 @@ function JourneyForm() {
                       )}
                     </Text>
                   )}
-                  {(match === "route" || match === "alternate") &&
+                  {(match === "route" ||
+                    match === "alternate" ||
+                    match === "nearby") &&
                     !reports.length && (
                       <Text style={s.muted}>
                         {tr(
@@ -838,13 +988,44 @@ function JourneyForm() {
               ))}
               <ErrorText error={lookup.error} />
               <View style={s.row}>
-                {searchedRadius === 150 && (
+                {nextRouteRadius && (
                   <Button
                     secondary
                     minHeight={48}
                     loading={lookup.busy}
-                    title={tr("Mở rộng lên 300 m", "Expand to 300 m")}
-                    onPress={() => lookup.run(() => search(false, 300))}
+                    title={tr(
+                      `Mở rộng lên ${searchDistanceLabel(nextRouteRadius)}`,
+                      `Expand to ${searchDistanceLabel(nextRouteRadius)}`,
+                    )}
+                    onPress={() =>
+                      lookup.run(() =>
+                        search(false, {
+                          type: "route",
+                          radius: nextRouteRadius,
+                        }),
+                      )
+                    }
+                  />
+                )}
+                {nextLandmarkRadius && landmark && (
+                  <Button
+                    secondary
+                    minHeight={48}
+                    loading={lookup.busy}
+                    title={tr(
+                      `Mở rộng lên ${searchDistanceLabel(nextLandmarkRadius)}`,
+                      `Expand to ${searchDistanceLabel(nextLandmarkRadius)}`,
+                    )}
+                    onPress={() =>
+                      lookup.run(async () => {
+                        await search(false, {
+                          type: "landmark",
+                          landmark,
+                          radius: nextLandmarkRadius,
+                        });
+                        setLandmarkRadius(nextLandmarkRadius);
+                      })
+                    }
                   />
                 )}
                 {searchedRadius && !includeAlternates && routes.length > 1 && (
@@ -864,6 +1045,7 @@ function JourneyForm() {
                   />
                 )}
                 {!searchedRadius &&
+                  !scannedLandmark &&
                   matchCount === 0 &&
                   groups?.some(({ area }) => Boolean(area)) && (
                     <Button

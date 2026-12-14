@@ -922,7 +922,17 @@ test("admin waits for both parties and closes without asserting delivery", async
     await holder
       .getByRole("button", { name: "Tin của tôi", exact: true })
       .click();
-    await expect(holder.getByText(/^Tin đã đóng ·/)).toBeVisible();
+    const myPost = holder.getByTestId(`my-report-${fixture.found}`);
+    await expect(myPost.getByRole("heading", { name: title })).toBeVisible();
+    await expect(
+      myPost.getByText("Tin đã đóng", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      myPost.getByText("Việc bàn giao chưa được xác minh.", { exact: true }),
+    ).toBeVisible();
+    await expect(myPost.getByText("Đã giao trả", { exact: true })).toHaveCount(
+      0,
+    );
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
   }

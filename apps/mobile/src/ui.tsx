@@ -353,6 +353,7 @@ export function Button({
   expanded,
   onPress,
   secondary = false,
+  destructive = false,
   disabled = false,
   icon,
   fullWidth = false,
@@ -364,6 +365,7 @@ export function Button({
   expanded?: boolean;
   onPress: () => void;
   secondary?: boolean;
+  destructive?: boolean;
   disabled?: boolean;
   icon?: IconName;
   fullWidth?: boolean;
@@ -375,6 +377,7 @@ export function Button({
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const blocked = disabled || loading;
+  const foreground = destructive ? c.red : secondary ? c.ink : c.onPrimary;
 
   return (
     <ScalePressable
@@ -382,7 +385,8 @@ export function Button({
       containerStyle={fullWidth ? { width: "100%" } : undefined}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
-      accessibilityState={{ disabled: blocked, busy: loading, expanded }}
+      accessibilityState={{ disabled: blocked, busy: loading }}
+      aria-expanded={expanded}
       disabled={blocked}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
@@ -392,12 +396,13 @@ export function Button({
       style={({ pressed }) => [
         s.button,
         secondary && s.secondary,
+        destructive && { backgroundColor: c.redSoft, borderColor: c.redBorder },
         fullWidth && { width: "100%" },
         minHeight !== undefined && { minHeight },
         (hovered || pressed) &&
           !blocked && {
-            backgroundColor: secondary ? c.surfaceHover : c.greenHover,
-            borderColor: secondary ? c.inputLine : c.greenHover,
+            backgroundColor: destructive ? c.redBorder : secondary ? c.surfaceHover : c.greenHover,
+            borderColor: destructive ? c.red : secondary ? c.inputLine : c.greenHover,
           },
         focused && {
           borderColor: c.focus,
@@ -411,7 +416,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={secondary ? c.ink : c.onPrimary}
+          color={foreground}
         />
       ) : icon ? (
         <View
@@ -433,11 +438,11 @@ export function Button({
           <Icon
             name={icon}
             size={15}
-            color={secondary ? c.ink : c.onPrimary}
+            color={foreground}
           />
         </View>
       ) : null}
-      <Text style={[s.buttonText, secondary && { color: c.ink }]}>{title}</Text>
+      <Text style={[s.buttonText, { color: foreground }]}>{title}</Text>
     </ScalePressable>
   );
 }

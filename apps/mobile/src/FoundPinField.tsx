@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Linking, Text, View } from "react-native";
 import { JourneyMap } from "./JourneyMap";
 import { isJourneyPoint, type MapPoint } from "./journeyGeo";
+import { resolveLandmark, type Landmark } from "./journeyPlaces";
+import { space } from "./theme";
 import { Button, ErrorText, Field, useAction, useI18n, useStyles } from "./ui";
 
 export function FoundPinField({
@@ -16,10 +18,14 @@ export function FoundPinField({
   const { tr } = useI18n();
   const s = useStyles();
   const a = useAction();
+  const locate = useAction();
+  const locked = disabled || locate.busy;
   const [open, setOpen] = useState(false);
   const [coordinates, setCoordinates] = useState("");
+  const [place, setPlace] = useState("");
+  const [suggestion, setSuggestion] = useState<Landmark>();
   function pick(point: MapPoint) {
-    if (disabled) return;
+    if (locked) return;
     if (!isJourneyPoint(point)) {
       a.setError(
         tr("Chọn một vị trí tại Đà Nẵng.", "Choose a location in Da Nang."),
@@ -27,17 +33,18 @@ export function FoundPinField({
       return;
     }
     a.setError("");
+    setSuggestion(undefined);
     onChange(point);
   }
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: space.sm }}>
       <Text style={s.label}>
         {tr("Vị trí nhặt được (không bắt buộc)", "Found location (optional)")}
       </Text>
       <Text style={s.muted}>
         {tr(
-          "Ghim ở nơi công cộng bạn nhặt được đồ. LostLink dùng ghim để tìm dọc tuyến và chỉ hiện tên khu vực trong tin.",
-          "Pin the public spot where you found the item. LostLink uses the pin for route search and shows only the area in the report.",
+          "Thêm ghim để người mất tìm thấy tin khi họ tìm gần đây, kể cả khi ghi khác tên đường. Tin công khai chỉ hiện tên khu vực.",
+          "Add a pin so someone searching nearby can find your report even if they enter a different street. The public report shows only the area.",
         )}
       </Text>
       {pin && (
@@ -47,10 +54,10 @@ export function FoundPinField({
       )}
       <View style={s.row}>
         <Button
-          secondary
+          secondary={Boolean(pin) || open}
           icon="pin"
           minHeight={48}
-          disabled={disabled}
+          disabled={locked}
           title={
             open
               ? tr("Đóng bản đồ", "Close map")
@@ -60,6 +67,8 @@ export function FoundPinField({
           }
           onPress={() => {
             a.setError("");
+            locate.setError("");
+            setSuggestion(undefined);
             setOpen(!open);
           }}
         />
@@ -67,7 +76,7 @@ export function FoundPinField({
           <Button
             secondary
             minHeight={48}
-            disabled={disabled}
+            disabled={locked}
             title={tr("Bỏ ghim", "Remove pin")}
             onPress={() => {
               a.setError("");
@@ -81,9 +90,56 @@ export function FoundPinField({
         <>
           <JourneyMap
             label={tr("Bản đồ vị trí nhặt được", "Found location map")}
-            pin={pin}
+            pin={suggestion?.point ?? pin}
             onPick={pick}
           />
+          <Field
+            label={tr("Tên địa điểm công cộng", "Public place name")}
+            hint={tr(
+              "Chỉ dùng tên địa điểm nếu bạn nhặt được ở ngay mốc đó. Nếu nhặt ở đoạn đường bên cạnh, đặt ghim đúng chỗ trên bản đồ hoặc dán tọa độ.",
+              "Use a place name only if you found it right there. If it was on a nearby street, pin the actual spot on the map or paste its coordinates.",
+            )}
+            value={place}
+            maxLength={100}
+            editable={!locked}
+            onChangeText={(value) => {
+              setPlace(value);
+              setSuggestion(undefined);
+              locate.setError("");
+            }}
+          />
+          <View style={s.row}>
+            <Button
+              secondary
+              minHeight={48}
+              disabled={locked || place.trim().length < 2}
+              loading={locate.busy}
+              title={tr("Tìm địa điểm", "Find place")}
+              onPress={() =>
+                locate.run(async () => {
+                  setSuggestion(undefined);
+                  setSuggestion(await resolveLandmark(place));
+                })
+              }
+            />
+            {suggestion && (
+              <Button
+                minHeight={48}
+                disabled={locked}
+                title={tr("Dùng địa điểm này", "Use this place")}
+                onPress={() => pick(suggestion.point)}
+              />
+            )}
+          </View>
+          {suggestion && (
+            <Text accessibilityLiveRegion="polite" style={s.label}>
+              {tr(
+                `Gợi ý: ${suggestion.label}`,
+                `Suggested place: ${suggestion.label}`,
+              )}
+            </Text>
+          )}
+          <ErrorText error={locate.error} />
           <Field
             label={tr("Tọa độ vị trí", "Location coordinates")}
             hint={tr(
@@ -91,7 +147,7 @@ export function FoundPinField({
               "Or paste latitude, longitude, for example 16.0544, 108.2022.",
             )}
             maxLength={55}
-            editable={!disabled}
+            editable={!locked}
             value={coordinates}
             onChangeText={setCoordinates}
           />
@@ -99,7 +155,7 @@ export function FoundPinField({
             <Button
               secondary
               minHeight={48}
-              disabled={disabled || !coordinates.trim()}
+              disabled={locked || !coordinates.trim()}
               title={tr("Dùng tọa độ", "Use coordinates")}
               onPress={() => {
                 const parsed =
@@ -121,7 +177,7 @@ export function FoundPinField({
             <Button
               secondary
               minHeight={48}
-              disabled={disabled}
+              disabled={locked}
               title={tr("Mở Google Maps", "Open Google Maps")}
               onPress={() =>
                 a.run(() =>

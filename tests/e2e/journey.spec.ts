@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
+import { readDisposableStack } from "./disposable-stack";
 const users = JSON.parse(
   fs.readFileSync(
     process.env.LOSTLINK_TEST_ACCOUNTS || "artifacts/local-demo.json",
@@ -350,8 +351,188 @@ test("Web photo upload retries without duplicating report; edit and archive work
   await expect(
     page.getByRole("heading", { name: title + " đã sửa", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Lưu trữ tin", exact: true }).click();
+  const takeDown = page.getByRole("button", { name: "Gỡ tin", exact: true });
+  const confirmTakeDown = page.getByRole("button", {
+    name: "Xác nhận gỡ tin",
+    exact: true,
+  });
+  await takeDown.click();
+  await expect(takeDown).toHaveAttribute("aria-expanded", "true");
+  await expect(confirmTakeDown).toBeVisible();
+  await page.getByRole("button", { name: "Giữ tin", exact: true }).click();
+  await expect(confirmTakeDown).toHaveCount(0);
+  await expect(page.getByText("Đã lưu trữ", { exact: true })).toHaveCount(0);
+  await takeDown.click();
+  await confirmTakeDown.click();
   await expect(page.getByText("Đã lưu trữ", { exact: true })).toBeVisible();
+  await expect(takeDown).toHaveCount(0);
+  await page.goto("/");
+  const archivedTitle = page.getByRole("heading", {
+    name: title + " đã sửa",
+    exact: true,
+  });
+  await expect(page.getByText(/Kết quả từ khóa và bộ lọc/)).toBeVisible();
+  await expect(archivedTitle).toHaveCount(0);
+  await page.getByRole("button", { name: "Tin của tôi", exact: true }).click();
+  await expect(archivedTitle).toBeVisible();
+});
+
+test("only the author can permanently delete a lost post", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.skip(
+    !process.env.LOSTLINK_CONNECTION_STATUS,
+    "Permanent deletion is verified on a disposable stack.",
+  );
+  readDisposableStack(baseURL);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "owner");
+  const title = `Ví đăng nhầm ${Date.now()}`;
+  await publish(page, "LOST", title);
+  const reportURL = page.url();
+
+  const outsider = await browser.newPage();
+  try {
+    await login(outsider, "outsider");
+    await outsider.goto(reportURL);
+    await expect(
+      outsider.getByRole("heading", { name: title, exact: true }),
+    ).toBeVisible();
+    await expect(
+      outsider.getByRole("button", { name: "Xóa tin", exact: true }),
+    ).toHaveCount(0);
+
+    const deletePost = page.getByRole("button", {
+      name: "Xóa tin",
+      exact: true,
+    });
+    const confirm = page.getByRole("button", {
+      name: "Xóa vĩnh viễn",
+      exact: true,
+    });
+    await deletePost.click();
+    await expect(deletePost).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      page.getByText(/Bạn không thể khôi phục tin này/),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Giữ tin", exact: true }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: title, exact: true }),
+    ).toBeVisible();
+    await deletePost.click();
+    await confirm.click();
+    await expect(
+      page.getByRole("heading", { name: "Đã xóa tin vĩnh viễn" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Về Khám phá" }).click();
+    await page
+      .getByRole("button", { name: "Tin của tôi", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: title, exact: true }),
+    ).toHaveCount(0);
+    for (const visit of [page, outsider]) {
+      await visit.goto(reportURL);
+      await expect(
+        visit.getByRole("heading", {
+          name: "Tin không còn tồn tại hoặc không thể xem",
+        }),
+      ).toBeVisible();
+    }
+  } finally {
+    await outsider.close();
+  }
+});
+
+test("My posts links to a pending request and preserves a self-recovered post", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.skip(
+    !process.env.LOSTLINK_CONNECTION_STATUS,
+    "Run on a disposable stack.",
+  );
+  readDisposableStack(baseURL);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, "owner");
+  const title = `Ví tự tìm lại ${Date.now()}`;
+  const id = await publish(page, "LOST", title);
+  const finder = await browser.newPage();
+  try {
+    await login(finder, "claimant");
+    await finder.goto(`/report/${id}`);
+    await expect(
+      finder.getByRole("button", { name: "Tôi đã tìm thấy đồ" }),
+    ).toHaveCount(0);
+    await finder
+      .getByRole("textbox", { name: "Thông tin đồ nhặt được (riêng tư)" })
+      .fill("Ví nâu có khóa đồng, nhặt gần cổng thư viện.");
+    await finder.getByRole("button", { name: "Tôi nhặt được đồ này" }).click();
+    await expect(finder).toHaveURL(/\/claim\/[0-9a-f-]+$/);
+
+    const myPosts = page.getByRole("link", { name: "Tin của tôi" });
+    const myReport = page
+      .getByRole("heading", { name: title, exact: true })
+      .locator("..");
+    await myPosts.click();
+    await expect(
+      page.getByRole("heading", { name: "Tin của tôi", exact: true }),
+    ).toBeVisible();
+    await expect(
+      myReport.getByText("1 yêu cầu chờ bạn xem", { exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await page
+      .getByRole("button", { name: `Xem yêu cầu: ${title}`, exact: true })
+      .click();
+    await expect(page).toHaveURL(finder.url());
+    await expect(page.getByText(/Ví nâu có khóa đồng/)).toBeVisible();
+
+    await myPosts.click();
+    await page
+      .getByRole("button", { name: `Mở tin: ${title}`, exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Tôi đã tìm thấy đồ", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Xác nhận đã tìm thấy", exact: true })
+      .click();
+    await expect(
+      page.getByText(
+        "Đã kết thúc tìm kiếm. Bạn có thể xem lại tin trong Tin của tôi.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await myPosts.click();
+    await page.getByRole("button", { name: "Đang mở", exact: true }).click();
+    await expect(
+      page.getByText("Đang tải tin của bạn…", { exact: true }),
+    ).toBeHidden();
+    await expect(
+      page.getByRole("heading", { name: title, exact: true }),
+    ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Đã kết thúc", exact: true })
+      .click();
+    await expect(
+      myReport.getByRole("heading", { name: title, exact: true }),
+    ).toBeVisible();
+    await expect(
+      myReport.getByText("Đã tự tìm thấy", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await finder.close();
+  }
 });
 
 test("AI outage leaves keyword discovery usable", async ({ page }) => {

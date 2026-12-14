@@ -8,6 +8,7 @@ LostLink is a lost-and-found app for the web, Android, and iOS. Post a lost or f
 
 - Create an account, verify your email, or reset your password.
 - Post, edit, or archive a lost or found report. Add up to three photos and cover QR codes, ID numbers, or email addresses before posting.
+- **My posts** shows requests that need attention, claim status, and suggestions for each report. If you find your own item, you can close the search and keep the report.
 - Search by keyword, filter, photo, or description. In Đà Nẵng, you can also search near places you visited.
 - Claim a found item or reply to a lost report. Once the request is approved, both people can chat, arrange a meeting, and share contact details if the other person agrees.
 - Confirm the handover after giving back the item. If you haven't received it, report the issue from **Notifications**.

@@ -31,6 +31,10 @@ class RouteRequest(BaseModel):
     mode: Literal["DRIVE", "TWO_WHEEL", "WALK"] = "DRIVE"
 
 
+class LandmarkRequest(BaseModel):
+    landmark: Stop
+
+
 class PublicProvider:
     """Reserve starts at least one second apart in the single API worker."""
 
@@ -100,10 +104,7 @@ def point_from_text(query: str):
     return point
 
 
-async def geocode(client: httpx.AsyncClient, url: str, query: str):
-    point = point_from_text(query)
-    if point:
-        return point
+async def lookup_place(client: httpx.AsyncClient, url: str, query: str):
     identifier = (url, " ".join(query.casefold().split()))
 
     def cached():
@@ -129,6 +130,7 @@ async def geocode(client: httpx.AsyncClient, url: str, query: str):
         "lang": "default",
     })
     response.raise_for_status()
+    place = None
     for feature in response.json()["features"]:
         try:
             properties = feature["properties"]
@@ -139,14 +141,49 @@ async def geocode(client: httpx.AsyncClient, url: str, query: str):
             lng, lat = feature["geometry"]["coordinates"][:2]
             proposed = {"lat": float(lat), "lng": float(lng)}
             if in_da_nang(proposed):
-                point = proposed
+                labels = [
+                    properties.get("name") or properties.get("street"),
+                    properties.get("district"),
+                    properties.get("city"),
+                ]
+                parts = {part.strip().casefold(): part.strip() for part in labels if isinstance(part, str) and part.strip()}
+                place = {"point": proposed, "label": ", ".join(parts.values()) or query}
                 break
         except (AttributeError, KeyError, TypeError, ValueError):
             continue
-    geocoded[identifier] = (time.monotonic() + (1800 if point else 120), point)
+    geocoded[identifier] = (time.monotonic() + (1800 if place else 120), place)
     if len(geocoded) > 256:
         geocoded.popitem(last=False)
-    return point
+    return place
+
+
+async def geocode(client: httpx.AsyncClient, url: str, query: str):
+    if point := point_from_text(query):
+        return point
+    place = await lookup_place(client, url, query)
+    return place["point"] if place else None
+
+
+@router.post("/journey/landmark")
+async def journey_landmark(payload: LandmarkRequest, who: Identity = Depends(identity)):
+    query = re.sub(r"^(?:khu vực gần|khu vực quanh|gần|quanh)\s+", "", payload.landmark, flags=re.I).strip()
+    if point := point_from_text(query):
+        return {"point": point, "label": query, "area_hint": None}
+    if "[ẩn]" in clean_story(query):
+        raise HTTPException(422, "Hãy nhập tên địa điểm công cộng, không nhập thông tin liên hệ.")
+    if len(query) < 2:
+        raise HTTPException(422, "Hãy nhập tên mốc cụ thể hoặc dán tọa độ.")
+    cfg = settings()
+    if not cfg.journey_geocoder_url:
+        raise HTTPException(503, "Không tra được tên mốc lúc này. Bạn vẫn có thể dán tọa độ.")
+    try:
+        async with httpx.AsyncClient(timeout=7, headers={"User-Agent": USER_AGENT}) as client:
+            place = await lookup_place(client, cfg.journey_geocoder_url, query)
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
+        raise HTTPException(502, "Bản đồ tạm thời không phản hồi. Bạn có thể dán tọa độ hoặc tìm theo khu vực.") from None
+    if not place:
+        raise HTTPException(422, "Không tìm thấy mốc tại Đà Nẵng. Hãy nhập tên cụ thể hơn hoặc dán tọa độ.")
+    return {**place, "area_hint": re.split(r"[,;]", query, maxsplit=1)[0].strip() or None}
 
 
 def route_options(result: dict, points: list[dict]):
