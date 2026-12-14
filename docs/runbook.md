@@ -39,7 +39,7 @@ Mở `http://localhost:8081`. API và worker trong cùng tiến trình dùng chu
 
 ## Tìm quanh một mốc
 
-Trong **Tìm theo hành trình**, nhập đồ vật và một điểm như “gần Cầu Rồng”. Chọn **Xác định mốc**, kiểm tra địa điểm được gợi ý, rồi bấm **Quét trong 300 m**. Có thể dán vĩ độ, kinh độ thay cho tên mốc hoặc mở rộng kết quả lên **500 m**. Web hiển thị vòng bán kính; app di động vẫn quét được sau khi xác nhận tên mốc hoặc tọa độ.
+Trong **Tìm theo hành trình**, nhập đồ vật và một điểm như “gần Cầu Rồng”. Chọn **Xác định mốc**, kiểm tra địa điểm được gợi ý, rồi bấm **Quét trong 300 m**. Có thể dán vĩ độ, kinh độ thay cho tên mốc hoặc mở rộng kết quả lên **500 m** rồi **1 km**. Khi dò dọc tuyến trên web, phạm vi bắt đầu là **150 m**, có thể mở rộng lên **300 m** rồi **1 km**. Web hiển thị vòng bán kính quanh mốc; app di động vẫn quét được sau khi xác nhận tên mốc hoặc tọa độ.
 
 Tin có ghim được xếp từ gần đến xa, dù người nhặt ghi tên đường khác. **Có thể gần đây** chỉ chứa tin chưa có ghim nhưng khớp tên khu vực. Khi đăng tin nhặt được ở Đà Nẵng, chọn **Ghim vị trí** để đặt đúng chỗ trên bản đồ, nhập tọa độ hoặc xác nhận một địa điểm công cộng. Tọa độ của người nhặt không xuất hiện trong kết quả.
 
