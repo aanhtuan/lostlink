@@ -4,6 +4,18 @@
 
 LostLink giúp người mất và người nhặt tìm được tin phù hợp, xác minh bằng chứng riêng và hẹn giao trả. Giao diện dùng tiếng Việt. AI gợi ý tin và hỗ trợ điền bản nháp; việc xác minh quyền sở hữu do hai bên thực hiện.
 
+## Quét QR để mở LostLink trong Expo Go
+
+Cài [Expo Go tương thích SDK 58](https://expo.dev/go). Trên **Android**, mở Expo Go và chọn quét QR. Trên **iOS**, dùng Camera để quét, rồi chọn mở trong Expo Go.
+
+|                                              Android                                              |                                            iOS                                            |
+| :-----------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------: |
+| <img src="docs/assets/expo-go-android.png" width="200" alt="Mã QR mở LostLink Demo trên Android"> | <img src="docs/assets/expo-go-ios.png" width="200" alt="Mã QR mở LostLink Demo trên iOS"> |
+
+Đây là bản demo giao diện với dữ liệu mô phỏng; bạn có thể mở ngay mà không cần cài Supabase. Để thử tài khoản, chat và AI với backend thật, dùng [hướng dẫn chạy local](#cài-đặt-và-chạy-local).
+
+[Xem bản phát hành demo trên Expo](https://expo.dev/accounts/atuna132/projects/lostlink-demo/updates/91722ed4-5d80-4fe5-bed3-017168e9e1d6)
+
 ## Tính năng
 
 ### Người dùng
@@ -90,7 +102,7 @@ npm run web -w apps/mobile -- --port 8081
 
 Mở [LostLink Web](http://localhost:8081) và đăng nhập bằng một tài khoản demo. Tài khoản quản trị dùng cùng màn hình đăng nhập; sau khi xác thực trên Web, ứng dụng mở trang quản trị.
 
-## Chạy thử trên Android và iOS
+## Chạy Expo Go từ máy của bạn
 
 1. Cài [Expo Go](https://expo.dev/go) tương thích với **Expo SDK 58**. Kết nối điện thoại và máy chạy LostLink vào cùng mạng.
 2. Trong `apps/mobile/.env`, đặt `EXPO_PUBLIC_SUPABASE_URL` và `EXPO_PUBLIC_API_URL` theo IP LAN của máy, ví dụ `http://192.168.1.10:56321` và `http://192.168.1.10:8008`. Trên điện thoại, `localhost` chỉ chính điện thoại.
