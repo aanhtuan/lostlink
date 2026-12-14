@@ -15,6 +15,7 @@ import { LandmarkPanel } from "../src/LandmarkPanel";
 import { googleDirectionsUrl, type RouteOption } from "../src/journeyGeo";
 import {
   resolveLandmark,
+  searchDistanceLabel,
   type Landmark,
   type LandmarkRadius,
 } from "../src/journeyPlaces";
@@ -46,7 +47,7 @@ type Match = "route" | "alternate" | "nearby" | "area";
 type Group = { area: string; reports: Report[]; match?: Match };
 type SpatialReport = Report & { match_type: Match };
 type TravelMode = "DRIVE" | "TWO_WHEEL" | "WALK";
-type Corridor = 150 | 300;
+type Corridor = 150 | 300 | 1000;
 type SearchScope =
   | { type: "route"; radius: Corridor }
   | { type: "landmark"; radius: LandmarkRadius; landmark: Landmark };
@@ -118,6 +119,14 @@ function JourneyForm() {
     label: string;
     radius: LandmarkRadius;
   }>();
+  const nextRouteRadius =
+    searchedRadius === 150 ? 300 : searchedRadius === 300 ? 1000 : undefined;
+  const nextLandmarkRadius =
+    scannedLandmark?.radius === 300
+      ? 500
+      : scannedLandmark?.radius === 500
+        ? 1000
+        : undefined;
   const stops = distinctStops(places);
   const activeStop = stops.includes(chosenStop) ? chosenStop : stops[0];
   const landmark =
@@ -283,7 +292,10 @@ function JourneyForm() {
         p_until: upper,
       });
       const nearby: Group = {
-        area: tr(`Trong bán kính ${radius} m`, `Within ${radius} m`),
+        area: tr(
+          `Trong bán kính ${searchDistanceLabel(radius)}`,
+          `Within ${searchDistanceLabel(radius)}`,
+        ),
         reports: results.filter((r) => r.match_type === "nearby"),
         match: "nearby",
       };
@@ -322,7 +334,10 @@ function JourneyForm() {
       );
       const routeGroups: Group[] = [
         {
-          area: tr(`Dọc tuyến · ${corridor} m`, `Along route · ${corridor} m`),
+          area: tr(
+            `Dọc tuyến · ${searchDistanceLabel(corridor)}`,
+            `Along route · ${searchDistanceLabel(corridor)}`,
+          ),
           reports: results.filter((r) => r.match_type === "route"),
           match: "route",
         },
@@ -973,33 +988,42 @@ function JourneyForm() {
               ))}
               <ErrorText error={lookup.error} />
               <View style={s.row}>
-                {searchedRadius === 150 && (
+                {nextRouteRadius && (
                   <Button
                     secondary
                     minHeight={48}
                     loading={lookup.busy}
-                    title={tr("Mở rộng lên 300 m", "Expand to 300 m")}
+                    title={tr(
+                      `Mở rộng lên ${searchDistanceLabel(nextRouteRadius)}`,
+                      `Expand to ${searchDistanceLabel(nextRouteRadius)}`,
+                    )}
                     onPress={() =>
                       lookup.run(() =>
-                        search(false, { type: "route", radius: 300 }),
+                        search(false, {
+                          type: "route",
+                          radius: nextRouteRadius,
+                        }),
                       )
                     }
                   />
                 )}
-                {scannedLandmark?.radius === 300 && landmark && (
+                {nextLandmarkRadius && landmark && (
                   <Button
                     secondary
                     minHeight={48}
                     loading={lookup.busy}
-                    title={tr("Mở rộng lên 500 m", "Expand to 500 m")}
+                    title={tr(
+                      `Mở rộng lên ${searchDistanceLabel(nextLandmarkRadius)}`,
+                      `Expand to ${searchDistanceLabel(nextLandmarkRadius)}`,
+                    )}
                     onPress={() =>
                       lookup.run(async () => {
                         await search(false, {
                           type: "landmark",
                           landmark,
-                          radius: 500,
+                          radius: nextLandmarkRadius,
                         });
-                        setLandmarkRadius(500);
+                        setLandmarkRadius(nextLandmarkRadius);
                       })
                     }
                   />

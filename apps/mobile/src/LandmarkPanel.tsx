@@ -1,7 +1,11 @@
 import { useEffect, useRef, type ComponentRef } from "react";
 import { Platform, Text, View } from "react-native";
 import { JourneyMap } from "./JourneyMap";
-import type { Landmark, LandmarkRadius } from "./journeyPlaces";
+import {
+  searchDistanceLabel,
+  type Landmark,
+  type LandmarkRadius,
+} from "./journeyPlaces";
 import { space } from "./theme";
 import { Button, ErrorText, useI18n, useStyles } from "./ui";
 
@@ -117,7 +121,10 @@ export function LandmarkPanel({
             <Button
               icon="search"
               minHeight={48}
-              title={tr(`Quét trong ${radius} m`, `Search within ${radius} m`)}
+              title={tr(
+                `Quét trong ${searchDistanceLabel(radius)}`,
+                `Search within ${searchDistanceLabel(radius)}`,
+              )}
               loading={searching}
               disabled={busy}
               onPress={() => onSearch(landmark)}

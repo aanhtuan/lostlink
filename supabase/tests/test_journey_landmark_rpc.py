@@ -29,7 +29,8 @@ def test_landmark_search_uses_distance_even_when_street_names_differ(users):
     close = save("Trần Hưng Đạo, Đà Nẵng", 108.2220)
     nearer = save("Đầu hẻm An Hải, Đà Nẵng", 108.2210)
     expand_only = save("Đường bên cạnh, Đà Nẵng", 108.2240)
-    save("Cầu Rồng, Đà Nẵng", 108.2270)  # Same name, too far even at 500 m.
+    kilometre_only = save("Phía bên kia cầu, Đà Nẵng", 108.2270)
+    save("Cầu Rồng, Đà Nẵng", 108.2310)  # Same name, beyond 1 km.
     unpinned = save("Bãi xe Cầu Rồng, Đà Nẵng")
     save("Hải Châu, Đà Nẵng")
     save("Cầu Rồng, Hà Nội")
@@ -50,6 +51,10 @@ def test_landmark_search_uses_distance_even_when_street_names_differ(users):
     assert matched() == [(nearer, "nearby"), (close, "nearby"), (unpinned, "area")]
     assert matched(p_radius=500) == [
         (nearer, "nearby"), (close, "nearby"), (expand_only, "nearby"), (unpinned, "area"),
+    ]
+    assert matched(p_radius=1000) == [
+        (nearer, "nearby"), (close, "nearby"), (expand_only, "nearby"),
+        (kilometre_only, "nearby"), (unpinned, "area"),
     ]
     assert matched(p_area_hint=None) == [(nearer, "nearby"), (close, "nearby")]
     assert matched(p_area_hint="Đà Nẵng") == [(nearer, "nearby"), (close, "nearby")]
