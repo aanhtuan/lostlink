@@ -140,6 +140,7 @@ test("admin can review a reported post, audit the decision and restore visibilit
   const title = `Túi thử kiểm duyệt ${randomUUID().slice(0, 8)}`;
   const reason = `Nội dung báo cáo cho ${title}`;
   const decision = `Đã xem nội dung và ẩn ${title}`;
+  const ownerMessage = "Tin có thông tin cá nhân cần được gỡ khỏi nội dung.";
   const post = await rpc(author.token, "save_report", {
     p_id: randomUUID(),
     p_kind: "FOUND",
@@ -150,6 +151,7 @@ test("admin can review a reported post, audit the decision and restore visibilit
     p_occurred_at: new Date().toISOString(),
   });
   const ordinary = await browser.newPage();
+  const owner = await browser.newPage({ reducedMotion: "reduce" });
   const admin = await browser.newPage({
     viewport: { width: 1280, height: 1200 },
     reducedMotion: "reduce",
@@ -189,13 +191,6 @@ test("admin can review a reported post, audit the decision and restore visibilit
     await signInAdmin(admin, demo.admin);
     await admin.goto("/admin");
     await admin
-      .getByRole("button", { name: new RegExp(`^Mở hồ sơ: ${title},`) })
-      .click();
-    await expect(admin.getByText(reason, { exact: true })).toBeVisible();
-    await admin
-      .getByRole("button", { name: "Về tổng quan", exact: true })
-      .click();
-    await admin
       .getByRole("button", { name: "Mở hàng đợi hồ sơ", exact: true })
       .click();
     await expect(
@@ -217,7 +212,7 @@ test("admin can review a reported post, audit the decision and restore visibilit
     await admin.screenshot({ path: "artifacts/admin-queue-mvp.png" });
     await admin.getByRole("button", { name: "Tổng quan", exact: true }).click();
     await admin
-      .getByRole("button", { name: "Xem tin bị báo cáo", exact: true })
+      .getByRole("button", { name: "Tin bị báo cáo", exact: true })
       .click();
     await queueRow.click();
     const details = admin.getByRole("heading", {
@@ -237,6 +232,10 @@ test("admin can review a reported post, audit the decision and restore visibilit
     await admin
       .getByRole("textbox", { name: "Lý do xử lý", exact: true })
       .fill(decision);
+    await expect(confirm).toBeDisabled();
+    await admin
+      .getByRole("textbox", { name: "Lý do gửi chủ tin", exact: true })
+      .fill(ownerMessage);
     await admin.screenshot({
       path: "artifacts/admin-review.png",
       fullPage: true,
@@ -275,6 +274,23 @@ test("admin can review a reported post, audit the decision and restore visibilit
     );
     expect(publicPost.ok).toBeTruthy();
     expect(await publicPost.json()).toEqual([]);
+    await login(owner, author);
+    await owner.setViewportSize({ width: 375, height: 850 });
+    await owner.goto("/notifications");
+    const hiddenNotice = owner.getByTestId(/^notification-/).filter({
+      has: owner.getByRole("heading", {
+        name: `Tin “${title}” đã bị ẩn`,
+        exact: true,
+      }),
+    });
+    await expect(
+      hiddenNotice.getByText(ownerMessage, { exact: true }),
+    ).toBeVisible();
+    await expect(hiddenNotice.getByText(decision, { exact: true })).toHaveCount(0);
+    await expect(hiddenNotice.getByText(reason, { exact: true })).toHaveCount(0);
+    await hiddenNotice.getByRole("button", { name: "Xem cập nhật" }).click();
+    await expect(owner).toHaveURL(`/report/${post}`);
+    await expect(owner.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await admin.getByRole("button", { name: "Nhật ký", exact: true }).click();
     await expect(admin.getByText(decision, { exact: true })).toHaveCount(2);
 
@@ -312,13 +328,20 @@ test("admin can review a reported post, audit the decision and restore visibilit
     await expect(
       result.getByRole("button", { name: "Ẩn tin", exact: true }),
     ).toBeVisible();
+    await owner.goto("/notifications");
+    await expect(
+      owner.getByRole("heading", {
+        name: `Tin “${title}” đã được bỏ ẩn`,
+        exact: true,
+      }),
+    ).toBeVisible();
     await admin.screenshot({
       path: "artifacts/admin-moderation.png",
       fullPage: true,
     });
     expect(consoleErrors).toEqual([]);
   } finally {
-    await Promise.all([admin.close(), ordinary.close()]);
+    await Promise.all([admin.close(), ordinary.close(), owner.close()]);
   }
 });
 

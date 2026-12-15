@@ -95,10 +95,42 @@ def test_post_moderation_requires_uninvolved_admin_and_audits_once(users):
     rpc(admin, "admin_action", args)
     rpc(admin, "admin_action", args, ok=False)
     assert read(outsider, "reports", f"&id=eq.{post_id}") == []
-    assert read(reporter, "abuse_reports", f"&id=eq.{case_id}")[0]["decision_reason"] == args["p_note"]
+    reporter_case = read(reporter, "abuse_reports", f"&id=eq.{case_id}")[0]
+    assert reporter_case["resolved"] and reporter_case["decision_reason"] is None
     assert len(read(admin, "audit_log", f"&target=eq.{post_id}&action=eq.hide")) == 1
-    assert len(read(admin, "audit_log", f"&target=eq.{case_id}&action=eq.resolve_abuse_hide")) == 1
+    audit, = read(admin, "audit_log", f"&target=eq.{case_id}&action=eq.resolve_abuse_hide")
+    assert audit["note"] == args["p_note"]
+    assert read(reporter, "audit_log", f"&target=eq.{case_id}") == []
     assert read(outsider, "audit_log", f"&target=eq.{case_id}") == []
+
+
+def test_post_visibility_notifies_only_owner_once_per_change(users):
+    author, reporter, outsider, admin = users
+    post_id = report(author)
+    query = f"&report_id=eq.{post_id}"
+    args = {"p_target": post_id, "p_note": "Ghi chú nội bộ dùng cho nhật ký quản trị."}
+    owner_message = "Vui lòng xóa thông tin cá nhân khỏi nội dung tin."
+    hide = {**args, "p_action": "hide", "p_owner_message": owner_message}
+    rpc(outsider, "admin_action", hide, ok=False)
+    rpc(admin, "admin_action", {**hide, "p_owner_message": "   "}, ok=False)
+    case = rpc(reporter, "report_abuse", {
+        "p_report_id": post_id, "p_reason": "Tin có thông tin cần được kiểm tra.",
+    })
+    assert read(author, "notifications", query) == []
+    rpc(admin, "admin_action", hide)
+    rpc(admin, "admin_action", hide, ok=False)
+    rpc(admin, "admin_action", {**hide, "p_action": "resolve_abuse_hide", "p_target": case})
+    notification, = read(author, "notifications", query)
+    assert notification["title"].endswith("đã bị ẩn")
+    assert notification["body"] == owner_message
+    assert notification["claim_id"] is None and not notification["is_read"]
+    assert all(read(actor, "notifications", query) == [] for actor in (reporter, outsider, admin))
+    rpc(author, "mark_notification", {"p_id": notification["id"]})
+    assert read(author, "notifications", query)[0]["is_read"]
+    rpc(admin, "admin_action", {**args, "p_action": "unhide"})
+    rpc(admin, "admin_action", {**args, "p_action": "unhide"}, ok=False)
+    restored, = [n for n in read(author, "notifications", query) if n["id"] != notification["id"]]
+    assert restored["title"].endswith("đã được bỏ ẩn") and restored["body"] is None
 
 
 def test_statements_both_parties_only_and_no_silent_edit_after_decision(users):

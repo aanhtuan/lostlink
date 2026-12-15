@@ -705,6 +705,19 @@ async function loadCase(id: string) {
     .eq("id", id)
     .maybeSingle<Abuse>();
   if (error) throw error;
+  if (data?.resolved && data.claim_id === null) {
+    const decision = unwrap(
+      await supabase
+        .from("audit_log")
+        .select("note")
+        .eq("target", id)
+        .in("action", ["resolve_abuse", "resolve_abuse_hide"])
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle<{ note: string }>(),
+    );
+    return { ...data, decision_reason: decision?.note ?? data.decision_reason };
+  }
   return data;
 }
 
@@ -845,6 +858,8 @@ function ModerationAction({
   const styles = useStyles();
   const [choice, setChoice] = useState<Action | null>(null);
   const [note, setNote] = useState("");
+  const [ownerMessage, setOwnerMessage] = useState("");
+  const needsOwnerMessage = choice === "hide" || choice === "resolve_abuse_hide";
   const a = useAction();
   const buttons = (
     <View style={styles.row}>
@@ -858,6 +873,7 @@ function ModerationAction({
           onPress={() => {
             setChoice(action);
             setNote("");
+            setOwnerMessage("");
             a.setError("");
           }}
         />
@@ -874,28 +890,49 @@ function ModerationAction({
           </Text>
           <Field
             label="Lý do xử lý"
-            hint="Ghi ít nhất 5 ký tự. Lý do được lưu trong nhật ký."
+            hint="Ghi ít nhất 5 ký tự. Nội dung này chỉ dùng trong hồ sơ quản trị."
             value={note}
             onChangeText={setNote}
             editable={!a.busy}
             multiline
             maxLength={2000}
           />
+          {needsOwnerMessage && (
+            <Field
+              label="Lý do gửi chủ tin"
+              hint="Chủ tin sẽ đọc nội dung này trong Thông báo. Ghi ít nhất 5 ký tự và không nêu danh tính người báo cáo."
+              value={ownerMessage}
+              onChangeText={setOwnerMessage}
+              editable={!a.busy}
+              multiline
+              maxLength={500}
+            />
+          )}
+          {choice === "unhide" && (
+            <Text style={styles.muted}>
+              Chủ tin sẽ nhận thông báo rằng tin đã được bỏ ẩn.
+            </Text>
+          )}
           <ErrorText error={a.error} />
           <View style={styles.row}>
             <Button
               title="Xác nhận thao tác"
               loading={a.busy}
-              disabled={note.trim().length < 5}
+              disabled={
+                note.trim().length < 5 ||
+                (needsOwnerMessage && ownerMessage.trim().length < 5)
+              }
               onPress={() =>
                 a.run(async () => {
                   await rpc("admin_action", {
                     p_action: choice,
                     p_target: target,
                     p_note: note,
+                    ...(needsOwnerMessage ? { p_owner_message: ownerMessage } : {}),
                   });
                   setChoice(null);
                   setNote("");
+                  setOwnerMessage("");
                   await onChanged(`Đã lưu thao tác với “${name}”.`);
                 })
               }

@@ -659,6 +659,10 @@ class MockQuery implements PromiseLike<{ data: any; error: null; count: number |
 
   private execute() {
     let rows = [...(db[this.table] ?? [])];
+    if (this.table === "notifications") {
+      const recipient = currentSession?.user.id ?? USER_MINH.id;
+      rows = rows.filter((row) => !row.recipient || row.recipient === recipient);
+    }
     if (this.table === "profiles" && this.columns.includes("membership:admins(")) {
       rows = rows.map((row) => ({
         ...row,
@@ -1208,7 +1212,9 @@ export async function mockRpc<T = unknown>(
     }
 
     case "mark_notification": {
-      const ntf = db.notifications.find((n) => n.id === args.p_id);
+      const ntf = db.notifications.find(
+        (n) => n.id === args.p_id && (!n.recipient || n.recipient === userId),
+      );
       if (ntf) ntf.is_read = true;
       return null as T;
     }
@@ -1257,9 +1263,14 @@ export async function mockRpc<T = unknown>(
     }
 
     case "admin_action": {
+      let changedPost: AnyRow | undefined;
       if (args.p_action === "hide" || args.p_action === "unhide") {
         const rep = db.reports.find((r) => r.id === args.p_target);
-        if (rep) rep.hidden = args.p_action === "hide";
+        const hide = args.p_action === "hide";
+        if (rep && Boolean(rep.hidden) !== hide) {
+          rep.hidden = hide;
+          changedPost = rep;
+        }
       } else if (args.p_action === "resolve_abuse" || args.p_action === "resolve_abuse_hide") {
         const ab = db.abuse_reports.find((x) => x.id === args.p_target);
         if (ab) {
@@ -1267,7 +1278,10 @@ export async function mockRpc<T = unknown>(
           ab.decision_reason = args.p_note;
           if (args.p_action === "resolve_abuse_hide") {
             const rep = db.reports.find((r) => r.id === ab.report_id);
-            if (rep) rep.hidden = true;
+            if (rep && !rep.hidden) {
+              rep.hidden = true;
+              changedPost = rep;
+            }
           }
         }
       } else if (args.p_action === "restore") {
@@ -1281,6 +1295,22 @@ export async function mockRpc<T = unknown>(
         target: args.p_target,
         created_at: new Date().toISOString(),
       });
+      if (changedPost) {
+        db.notifications.unshift({
+          id: `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          recipient: changedPost.owner_id,
+          title: `Tin “${changedPost.title}” đã ${changedPost.hidden ? "bị ẩn" : "được bỏ ẩn"}`,
+          body: changedPost.hidden
+            ? (args.p_owner_message?.trim() ||
+              "Quản trị viên đã ẩn tin sau khi xem xét nội dung.")
+            : null,
+          report_id: changedPost.id,
+          claim_id: null,
+          is_read: false,
+          created_at: new Date().toISOString(),
+        });
+        notifyRealtime("notifications");
+      }
       return null as T;
     }
 

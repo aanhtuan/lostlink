@@ -25,6 +25,7 @@ let listChannelSequence = 0;
 type Notice = {
   id: string;
   title: string;
+  body?: string | null;
   claim_id: string | null;
   report_id: string | null;
   is_read: boolean;
@@ -37,8 +38,8 @@ export default function Notifications() {
     <Page
       title={tr("Thông báo của bạn", "Notifications")}
       subtitle={tr(
-        "Cập nhật về yêu cầu nhận đồ, tin nhắn và lịch hẹn giao trả.",
-        "Updates on claims, private messages, and handover appointments.",
+        "Cập nhật về tin đăng, yêu cầu nhận đồ, tin nhắn và lịch hẹn giao trả.",
+        "Updates on posts, claims, private messages, and handover appointments.",
       )}
     >
       <Gate>
@@ -157,6 +158,7 @@ function List() {
                       {n.title}
                     </Text>
                   </View>
+                  {n.body ? <Text style={s.text}>{n.body}</Text> : null}
                   <View style={[s.row, { gap: 5 }]}>
                     <Icon name="clock" size={13} color={colors.muted} />
                     <Text style={s.muted}>
