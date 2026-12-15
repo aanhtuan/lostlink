@@ -3,7 +3,7 @@ import { Platform, Text, View } from "react-native";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import { rpc, supabase } from "../src/client";
-import { useTheme } from "../src/theme";
+import { space, useTheme } from "../src/theme";
 import { FadeInView } from "../src/motion";
 import {
   Button,
@@ -211,12 +211,20 @@ export default function Auth() {
             />
           )}
           {mode === "signup" && (
-            <Field
-              label={tr("Tên hiển thị", "Display name")}
-              maxLength={80}
-              value={name}
-              onChangeText={setName}
-            />
+            <View style={{ gap: space.xs }}>
+              <Field
+                label={tr("Tên hiển thị", "Display name")}
+                maxLength={80}
+                value={name}
+                onChangeText={setName}
+              />
+              <Text style={s.muted}>
+                {tr(
+                  "Tên này xuất hiện trên tin bạn đăng. Đừng dùng email hay số điện thoại.",
+                  "This name appears on your posts. Leave out your email or phone number.",
+                )}
+              </Text>
+            </View>
           )}
           {mode !== "reset" && (
             <Field

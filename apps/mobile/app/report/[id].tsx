@@ -66,6 +66,7 @@ function Content({ id }: { id: string }) {
   const isDesktop = width >= breakpoints.desktop;
 
   const [report, setReport] = useState<Report | null>(null),
+    [posterName, setPosterName] = useState<string | null>(null),
     [media, setMedia] = useState<Media[]>([]),
     [matches, setMatches] = useState<Report[]>([]),
     [claims, setClaims] = useState<Claim[]>([]),
@@ -94,9 +95,14 @@ function Content({ id }: { id: string }) {
       setAvailability("missing");
       return;
     }
-    setMedia(
-      unwrap(await supabase.from("media").select("*").eq("report_id", id)),
-    );
+    const [mediaResult, name] = await Promise.all([
+      supabase.from("media").select("*").eq("report_id", id),
+      rpc<string | null>("report_author_name", { p_report_id: id }).catch(
+        () => null,
+      ),
+    ]);
+    setPosterName(name);
+    setMedia(unwrap(mediaResult));
     setMatches(await rpc<Report[]>("get_suggestions", { p_report_id: id }));
     setClaims(
       unwrap(await supabase.from("claims").select("*").eq("report_id", id)),
@@ -238,6 +244,19 @@ function Content({ id }: { id: string }) {
           <Text accessibilityRole="header" aria-level={2} style={s.title}>
             {report.title}
           </Text>
+
+          <View style={[s.row, { gap: space.sm }]}>
+            <Icon name="user" size={15} color={colors.muted} />
+            <Text style={s.muted}>
+              {tr("Người đăng: ", "Posted by: ")}
+              <Text style={{ color: colors.ink, fontWeight: "600" }}>
+                {posterName ||
+                  (owner
+                    ? tr("Bạn", "You")
+                    : tr("Người dùng LostLink", "LostLink user"))}
+              </Text>
+            </Text>
+          </View>
 
           <View
             style={[

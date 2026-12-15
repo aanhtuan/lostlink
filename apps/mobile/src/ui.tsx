@@ -21,6 +21,7 @@ import {
   reportStatusKey,
   api,
   configured,
+  rpc,
   supabase,
   type Report,
 } from "./client";
@@ -767,28 +768,51 @@ export function ReportList({
   columns?: 1 | 2 | 3;
 }) {
   const { width } = useWindowDimensions();
+  const viewerId = useSession().session?.user.id;
   const ids = reports.map((report) => report.id).join(",");
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
+  const [posters, setPosters] = useState<{
+    viewerId: string;
+    names: Record<string, string | null>;
+  }>();
+  const posterNames = posters?.viewerId === viewerId ? posters?.names : undefined;
   useEffect(() => {
+    if (!ids || !viewerId) return;
     let alive = true;
-    if (ids)
-      supabase
-        .from("media")
-        .select("id,report_id")
-        .in("report_id", ids.split(","))
-        .order("created_at", { ascending: true })
-        .then(({ data, error }) => {
-          if (!alive || error) return;
-          const next: Record<string, string> = {};
-          for (const media of data ?? [])
-            if (media.report_id && !next[media.report_id])
-              next[media.report_id] = media.id;
-          setThumbnails(next);
-        });
+    const reportIds = ids.split(",");
+    supabase
+      .from("media")
+      .select("id,report_id")
+      .in("report_id", reportIds)
+      .order("created_at", { ascending: true })
+      .then(({ data, error }) => {
+        if (!alive || error) return;
+        const next: Record<string, string> = {};
+        for (const media of data ?? [])
+          if (media.report_id && !next[media.report_id])
+            next[media.report_id] = media.id;
+        setThumbnails(next);
+      });
+    rpc<{ report_id: string; display_name: string | null }[]>(
+      "report_author_names",
+      { p_report_ids: reportIds },
+    )
+      .then((names) => {
+        if (alive)
+          setPosters({
+            viewerId,
+            names: Object.fromEntries(
+              names.map((entry) => [entry.report_id, entry.display_name]),
+            ),
+          });
+      })
+      .catch(() => {
+        if (alive) setPosters(undefined);
+      });
     return () => {
       alive = false;
     };
-  }, [ids]);
+  }, [ids, viewerId]);
 
   const cols = compact
     ? 1
@@ -830,6 +854,8 @@ export function ReportList({
           <ReportCard
             report={report}
             thumbnailId={thumbnails[report.id]}
+            posterName={posterNames?.[report.id]}
+            isOwnReport={Boolean(viewerId && report.owner_id === viewerId)}
             compact={compact}
             editorial={cols === 1 && !compact}
           />
@@ -878,11 +904,15 @@ function ReportPlaceholder({
 export function ReportCard({
   report,
   thumbnailId,
+  posterName,
+  isOwnReport = false,
   compact = false,
   editorial = false,
 }: {
   report: ReportSummary;
   thumbnailId?: string;
+  posterName?: string | null;
+  isOwnReport?: boolean;
   compact?: boolean;
   editorial?: boolean;
 }) {
@@ -1072,6 +1102,18 @@ export function ReportCard({
             >
               {report.title}
             </Text>
+            <View style={[s.row, { flexWrap: "nowrap" }]}>
+              <Icon name="user" size={14} color={c.muted} />
+              <Text style={s.muted} numberOfLines={1}>
+                {tr("Người đăng: ", "Posted by: ")}
+                <Text style={{ color: c.ink, fontWeight: "600" }}>
+                  {posterName ||
+                    (isOwnReport
+                      ? tr("Bạn", "You")
+                      : tr("Người dùng LostLink", "LostLink user"))}
+                </Text>
+              </Text>
+            </View>
             {!compact && Boolean(report.description) && (
               <Text
                 style={[s.muted, { fontSize: 13.5, lineHeight: 20 }]}

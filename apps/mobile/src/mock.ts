@@ -840,6 +840,34 @@ export async function mockRpc<T = unknown>(
         cases: db.abuse_reports.filter((x) => x.claim_id),
       } as T;
 
+    case "report_author_name":
+    case "report_author_names": {
+      const batch = name === "report_author_names";
+      const ids: string[] = batch ? (args.p_report_ids ?? []) : [args.p_report_id];
+      const isAdmin = db.admins.some((admin) => admin.user_id === userId);
+      const authors = db.reports
+        .filter(
+          (report) =>
+            ids.includes(report.id) &&
+            (!report.hidden || report.owner_id === userId || isAdmin),
+        )
+        .map((report) => {
+          const authorName =
+            report.owner_id === userId
+              ? displayName
+              : db.profiles.find((p) => p.id === report.owner_id)?.display_name;
+          return {
+            report_id: report.id,
+            display_name:
+              authorName &&
+              !/(@|https?:\/\/|www\.|\d([\s().-]*\d){7,})/i.test(authorName)
+                ? authorName
+                : null,
+          };
+        });
+      return (batch ? authors : (authors[0]?.display_name ?? null)) as T;
+    }
+
     case "get_suggestions": {
       const target = db.reports.find((r) => r.id === args.p_report_id);
       if (!target) return [] as T;
