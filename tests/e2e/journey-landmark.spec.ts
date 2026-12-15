@@ -152,7 +152,8 @@ test("one landmark finds pinned reports from different streets and separates are
   await post("ở đầu hẻm", "Trần Hưng Đạo", 0.0018);
   await post("ở đường bên", "An Hải", 0.004);
   await post("bên kia cầu", "Đường gần cầu", 0.007);
-  await post("ở ngoài phạm vi", "Cầu Rồng", 0.011);
+  await post("chỉ trong 2 km", "Đường ngoài mốc", 0.011);
+  await post("ở ngoài phạm vi", "Cầu Rồng", 0.021);
   await post("ở bãi xe", "Bãi xe Cầu Rồng");
   await page.getByTestId("landmark-panel").screenshot({
     path: testInfo.outputPath("landmark-preview.png"),
@@ -173,8 +174,13 @@ test("one landmark finds pinned reports from different streets and separates are
   await page.keyboard.press("Enter");
   await expect(heading("Trong bán kính 1 km")).toBeVisible();
   await expect(heading(`${item} bên kia cầu`)).toBeVisible();
+  await expect(heading(`${item} chỉ trong 2 km`)).toHaveCount(0);
   await expect(heading(`${item} ở ngoài phạm vi`)).toHaveCount(0);
-  await expect(btn("Mở rộng lên 1 km")).toHaveCount(0);
+  await btn("Mở rộng lên 2 km").click();
+  await expect(heading("Trong bán kính 2 km")).toBeVisible();
+  await expect(heading(`${item} chỉ trong 2 km`)).toBeVisible();
+  await expect(heading(`${item} ở ngoài phạm vi`)).toHaveCount(0);
+  await expect(btn("Mở rộng lên 2 km")).toHaveCount(0);
 
   for (const [width, height] of [
     [320, 740],

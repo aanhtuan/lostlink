@@ -6,10 +6,10 @@ export type Landmark = {
   label: string;
   area_hint: string | null;
 };
-export type LandmarkRadius = 300 | 500 | 1000;
+export type LandmarkRadius = 300 | 500 | 1000 | 2000;
 
 export function searchDistanceLabel(meters: number) {
-  return meters === 1000 ? "1 km" : `${meters} m`;
+  return meters >= 1000 ? `${meters / 1000} km` : `${meters} m`;
 }
 
 export async function resolveLandmark(name: string): Promise<Landmark> {

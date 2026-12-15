@@ -113,7 +113,8 @@ test("find pins on the selected route or only near a plausible alternate", async
   const { access_token } = await signedIn.json();
   for (const [title, fallback, latitude, longitude] of [
     ["ngoài 150 m", false, 16.045, 108.212],
-    ["xa tuyến", false, 16.045, 108.197],
+    ["chỉ trong 2 km", false, 16.045, 108.197],
+    ["xa tuyến", false, 16.045, 108.186],
     ["chỉ trong 1 km quanh tuyến phụ", false, 16.043, 108.2234],
     ["gần Xô Viết Nghệ Tĩnh", false, 16.043, 108.2155],
     ["gần cả hai tuyến", false, 16.047, 108.214],
@@ -279,6 +280,18 @@ test("find pins on the selected route or only near a plausible alternate", async
   ).toBeVisible();
   await expect(kilometreOnly).toBeVisible();
   await expect(far).toHaveCount(0);
+  const twoKilometresOnly = page.getByRole("heading", {
+    name: `${keyword} chỉ trong 2 km`,
+    exact: true,
+  });
+  await expect(twoKilometresOnly).toHaveCount(0);
+  await btn("Mở rộng lên 2 km").click();
+  await expect(
+    page.getByRole("heading", { name: "Dọc tuyến · 2 km" }),
+  ).toBeVisible();
+  await expect(twoKilometresOnly).toBeVisible();
+  await expect(far).toHaveCount(0);
+  await expect(btn("Mở rộng lên 2 km")).toHaveCount(0);
   await near.click();
   await expect(page).toHaveURL(new RegExp(`${detail}$`));
 });

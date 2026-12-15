@@ -47,7 +47,7 @@ type Match = "route" | "alternate" | "nearby" | "area";
 type Group = { area: string; reports: Report[]; match?: Match };
 type SpatialReport = Report & { match_type: Match };
 type TravelMode = "DRIVE" | "TWO_WHEEL" | "WALK";
-type Corridor = 150 | 300 | 1000;
+type Corridor = 150 | 300 | 1000 | 2000;
 type SearchScope =
   | { type: "route"; radius: Corridor }
   | { type: "landmark"; radius: LandmarkRadius; landmark: Landmark };
@@ -120,13 +120,21 @@ function JourneyForm() {
     radius: LandmarkRadius;
   }>();
   const nextRouteRadius =
-    searchedRadius === 150 ? 300 : searchedRadius === 300 ? 1000 : undefined;
+    searchedRadius === 150
+      ? 300
+      : searchedRadius === 300
+        ? 1000
+        : searchedRadius === 1000
+          ? 2000
+          : undefined;
   const nextLandmarkRadius =
     scannedLandmark?.radius === 300
       ? 500
       : scannedLandmark?.radius === 500
         ? 1000
-        : undefined;
+        : scannedLandmark?.radius === 1000
+          ? 2000
+          : undefined;
   const stops = distinctStops(places);
   const activeStop = stops.includes(chosenStop) ? chosenStop : stops[0];
   const landmark =

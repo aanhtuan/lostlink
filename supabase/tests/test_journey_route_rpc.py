@@ -39,7 +39,8 @@ def test_corridor_has_real_distances_and_separate_unpinned_matches(users):
     near = save("Hẻm Nguyễn Hữu Thọ, Đà Nẵng", 16.045, 108.21056)
     expand_only = save("Đường bên cạnh, Đà Nẵng", 16.045, 108.212)
     kilometre_only = save("Đường song song, Đà Nẵng", 16.045, 108.205)
-    save("Hải Châu, Đà Nẵng", 16.045, 108.197)
+    two_kilometres_only = save("Đường khác, Đà Nẵng", 16.045, 108.197)
+    save("Hải Châu, Đà Nẵng", 16.045, 108.186)
     no_pin = save("Hải Châu, Đà Nẵng")
     save("Hải Châu, Hà Nội")
     save("Hải Châu, Đà Nẵng", None, None, "LOST")
@@ -59,6 +60,10 @@ def test_corridor_has_real_distances_and_separate_unpinned_matches(users):
     assert rows(p_radius=300) == {near: "route", expand_only: "route", no_pin: "area"}
     assert rows(p_radius=1000) == {
         near: "route", expand_only: "route", kilometre_only: "route", no_pin: "area",
+    }
+    assert rows(p_radius=2000) == {
+        near: "route", expand_only: "route", kilometre_only: "route",
+        two_kilometres_only: "route", no_pin: "area",
     }
     assert rows(p_day="2000-01-01") == {}
     assert rows(p_preferred_from=day + "T13:00:00Z") == {near: "route", no_pin: "area"}
@@ -96,7 +101,8 @@ def test_alternates_deduplicate_and_rank_without_filling_the_gap_between_routes(
     second = save("Xô Viết Nghệ Tĩnh, Đà Nẵng", 16.058, 108.221)
     expand = save("Gần tuyến khác, Đà Nẵng", 16.058, 108.2236)
     kilometre_only = save("Bên kia tuyến phụ, Đà Nẵng", 16.058, 108.228)
-    outside = save("Ngoài phạm vi, Đà Nẵng", 16.058, 108.233)
+    two_kilometres_only = save("Ngoài 1 km, Đà Nẵng", 16.058, 108.233)
+    outside = save("Ngoài 2 km, Đà Nẵng", 16.058, 108.243)
     save("Hải Châu, Đà Nẵng", 16.058, 108.217)  # Same area, but between the two lines.
     save("Xô Viết Nghệ Tĩnh, Đà Nẵng", 16.058, 108.221, "2026-12-12T13:00:00Z")
     no_pin = save("Hải Châu, Đà Nẵng")
@@ -116,7 +122,11 @@ def test_alternates_deduplicate_and_rank_without_filling_the_gap_between_routes(
     assert widened.count((kilometre_only, "alternate")) == 1
     assert widened.count((second, "route")) == 1
     assert outside not in {report for report, _ in widened}
+    assert two_kilometres_only not in {report for report, _ in widened}
     assert (no_pin, "area") in widened
+    widest = matches(p_alternates=[alt, alt_two], p_radius=2000)
+    assert widest.count((two_kilometres_only, "alternate")) == 1
+    assert outside not in {report for report, _ in widest}
     switched = matches(p_path=alt, p_alternates=[main])
     # Both pins lie on the chosen route, so the report IDs can break the tie.
     assert set(switched[:2]) == {(shared, "route"), (second, "route")}

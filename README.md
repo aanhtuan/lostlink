@@ -125,10 +125,10 @@ To run on a phone, connect it to the same Wi-Fi as the computer. In `apps/mobile
 
 Open **Discover → Search by journey** (_Khám phá → Tìm theo hành trình_). Select **Extract suggestions** (_Tách lời kể_), check the item, stops, and date, then search. You can also enter these details by hand.
 
-| What you remember                              | How to search                                                                                                                                                                                                                                |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One landmark, such as Cầu Rồng (Dragon Bridge) | Search within **300 m**, then widen to **500 m** or **1 km**.                                                                                                                                                                                |
-| Two or three stops                             | On the web, choose **Draw route** (_Vẽ tuyến đường_). Search within **150 m** of the route, then widen to **300 m** or **1 km**. If the map offers another route, turn on **I don't remember the exact route** (_Không nhớ rõ đường đã đi_). |
+| What you remember                              | How to search                                                                                                                                                                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One landmark, such as Cầu Rồng (Dragon Bridge) | Search within **300 m**, then widen to **500 m**, **1 km**, or **2 km**.                                                                                                                                                                                |
+| Two or three stops                             | On the web, choose **Draw route** (_Vẽ tuyến đường_). Search within **150 m** of the route, then widen to **300 m**, **1 km**, or **2 km**. If the map offers another route, turn on **I don't remember the exact route** (_Không nhớ rõ đường đã đi_). |
 
 A pinned report can turn up even if the finder entered a different street name. Reports without pins appear in a separate group.
 
