@@ -185,7 +185,7 @@ test("admin dashboard routes to work queues and filters real account roles", asy
   await overviewNav.click();
 
   await page
-    .getByRole("button", { name: "Xem tin bị báo cáo", exact: true })
+    .getByRole("button", { name: "Tin bị báo cáo", exact: true })
     .click();
   const complaints = page.getByRole("button", {
     name: "Tin bị báo cáo",
@@ -194,7 +194,7 @@ test("admin dashboard routes to work queues and filters real account roles", asy
   await expect(complaints).toHaveAttribute("aria-pressed", "true");
   await overviewNav.click();
   await page
-    .getByRole("button", { name: "Xem khiếu nại", exact: true })
+    .getByRole("button", { name: "Khiếu nại", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Khiếu nại chờ xét", exact: true }),
