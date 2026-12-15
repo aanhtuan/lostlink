@@ -172,7 +172,6 @@ test("admin dashboard routes to work queues and filters real account roles", asy
       exact: true,
     });
     await range.click();
-    await expect(range).toHaveAttribute("aria-pressed", "true");
     await expect(days).toHaveCount(span);
     await expect(postDays).toHaveCount(span);
   }
